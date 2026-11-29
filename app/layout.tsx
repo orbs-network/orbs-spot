@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Providers } from "@/lib/providers";
+import { BrandPreview } from "@/components/brand-preview";
 import { Navigation } from "@/components/navigation";
 import "@rainbow-me/rainbowkit/styles.css";
 import { Toaster } from "@/components/ui/sonner";
@@ -92,7 +93,9 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: `try{const t=localStorage.getItem("orbs-color-theme");if(t==="light"||t==="dark")document.documentElement.className=t;}catch{}` }} />
       </head>
       <body className="antialiased">
-        {missingSetup.length > 0 ? (
+        {process.env.NODE_ENV === "development" && process.env.SPOT_BRAND_PREVIEW === "true" ? (
+          <BrandPreview brand={partner.brand} />
+        ) : missingSetup.length > 0 ? (
           <main className="flex min-h-screen items-center justify-center bg-background px-4 text-foreground">
             <section role="alert" className="w-full max-w-lg rounded-2xl border border-border bg-card p-8 shadow-sm">
               <h1 className="text-xl font-semibold">Application setup incomplete</h1>

@@ -87,11 +87,9 @@ on your fork, you can start with a prompt such as:
 > Choose sensible defaults for missing visual details and show me the local
 > preview.
 
-The partner setup skill removes developer tools from a partner fork by default,
-unless the user asks to retain them. This reference app keeps them when deployed.
-Without an RPC configuration the app displays an incomplete-setup screen, so a
-preview of the trading interface requires a suitable RPC endpoint. WalletConnect
-is optional and does not block the preview.
+For partner builds set `NEXT_PUBLIC_DEVELOPER_TOOLS=false` locally and in the host build environment. This disables the developer routes and partner/backend query overrides. The reference build retains its existing behavior when the setting is absent.
+
+Run `SPOT_BRAND_PREVIEW=true yarn dev` to review the configured brand mark, palette and swap panels locally before RPC setup. This view mounts no wallet or trading providers. Restart normally with the partner RPC configuration for live interface checks. Production always uses the regular setup checks.
 
 Supply your actual Spot partner identifier and partner-owned WalletConnect and
 RPC configuration when available. Never paste private keys or seed phrases into

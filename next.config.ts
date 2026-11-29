@@ -23,6 +23,7 @@ const nextConfig: NextConfig = {
     "*": [".env*"],
   },
   async redirects() {
+    if (process.env.NEXT_PUBLIC_DEVELOPER_TOOLS === "false") return [];
     return [
       {
         destination: `${spotDocsUrl}/advanced-orders/direct`,

@@ -1,4 +1,6 @@
 "use client";
+
+import { BrandMark } from "./brand-mark";
 import { useCopyToClipboard } from "@/lib/hooks/use-copy-to-clipboard";
 import { type ComponentProps, useState } from "react";
 import { AppLink } from "@/components/app-link";
@@ -204,30 +206,7 @@ export function Navigation({ brand }: { brand: PartnerBrand }) {
           className="flex min-h-8 min-w-0 shrink items-center gap-2.5 no-underline"
           aria-label={`${brand.name} trading`}
         >
-          {brand.logoSrc && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={brand.logoSrc}
-              alt={brand.logoAlt}
-              width={160}
-              height={40}
-              fetchPriority="high"
-              className={cn(
-                "h-7 max-w-[112px] object-contain sm:h-10 sm:max-w-none",
-                brand.navLogoClassName,
-              )}
-            />
-          )}
-          {!brand.logoSrc && (
-            <span className="text-lg font-semibold tracking-normal text-foreground">
-              {brand.name}
-            </span>
-          )}
-          {brand.logoSrc && brand.navWordmark && (
-            <span data-nav-wordmark className="text-xl font-normal uppercase tracking-[0.12em] text-foreground">
-              {brand.navWordmark}
-            </span>
-          )}
+          <BrandMark brand={brand} />
         </AppLink>
         <TradingNavigation brand={brand} />
         <div data-nav-actions className="ml-auto flex w-auto shrink-0 items-center justify-end gap-1.5 sm:gap-2">

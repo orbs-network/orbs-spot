@@ -7,7 +7,9 @@ description: Configure, preview, publish, or update a partner-owned Spot app fro
 
 Turn a partner's brief into a branded copy of this app, preview it, and (when asked) publish it to an authorized host. Keep messages to the user short and non-technical; make routine technical choices yourself.
 
-Assume no development experience. Inspect the checkout, configuration and available authenticated services before asking; infer branding from the brief, supplied website and authorized assets. The agent owns technical setup and troubleshooting. Avoid a questionnaire, don't repeat known information, and defer optional accounts until needed. Ask only for essential business information, account access, or decisions requiring authorization; group questions when useful and explain the next step in everyday language. Do not ask the user to edit files, run commands, choose technical settings, or diagnose errors. Continue independent work while waiting.
+## Shared workflow
+
+Read the [shared launch policy](https://github.com/orbs-network/agent-skills/blob/ee2d8acb1d87840660f592d6a56e4f1c2c5b5905/skills/launch-policy/SKILL.md) and its workspace setup instructions before preparing the project. Resolve every shared reference at that same revision. A verified clean copy at the pinned commit or the official raw files at that revision work without installing a skill. Load hosting selection only for an authorized publication, Netlify guidance only for Netlify, and wallet setup when applicable. Keep the product-specific configuration, checks and review gates below. If instructions are unavailable, continue local work and use the documented product fallback where it covers the missing step.
 
 ## Ground rules
 
@@ -35,7 +37,7 @@ Collect from the brief, asking only for what is missing and necessary:
 ### Help with RPC
 
 - Infer intended networks from the brief, existing partner settings and available service information. Check which networks the app, partner and provider support; do not assume an endpoint for one network supports others. If the intended networks cannot be determined, ask a plain-language question such as which networks their customers should trade on, offering relevant choices. Do not ask for chain IDs or JSON.
-- If the user has a provider, help them locate the HTTP endpoint URLs and use a secure input method when available. If they do not, recommend one suitable provider (for example [Alchemy](https://www.alchemy.com/)) after checking its current network coverage, pricing, free-tier limits and payment requirements. Explain any meaningful limits or potential charges before signup; never promise a free plan without verifying it. Respect their preference for a different provider.
+- Complete a requested branding preview before asking for an RPC account. If the user has a provider, help them locate the HTTP endpoint URLs and use a secure input method when available. If they do not, recommend one suitable provider (for example [Alchemy](https://www.alchemy.com/)) after checking its current network coverage, pricing, free-tier limits and payment requirements. Explain any meaningful limits or potential charges before signup; never promise a free plan without verifying it. Respect their preference for a different provider.
 - Guide them to sign up or sign in in their own browser, completing authentication themselves. With available tools and authorization, help create or select their project and obtain the endpoint URLs; otherwise give short, current step-by-step guidance using the provider's documentation. Ask the user to share the endpoint URLs only if the agent cannot retrieve them securely. Never request passwords, private keys or recovery phrases. Do not create a paid plan or enable billing without explicit authorization.
 - Configure the supplied endpoints yourself and verify their network identities with read-only checks without exposing URLs or credentials. If signup or access is blocked, continue branding and any available preview, explain what remains unavailable, and resume once access is provided. Never use another partner's credentials or substitute a public endpoint without checking its suitability and the user's constraints.
 
@@ -46,29 +48,20 @@ Collect from the brief, asking only for what is missing and necessary:
 3. Write partner values, including supplied RPC endpoints, into the ignored `.env.local`, keeping unrelated entries. Map chain-specific endpoints to `RPC_URLS`, or use `RPC_URL` for a chain-aware gateway. Apply branding with the spot-theme skill. Do not print secret values or expose them in command output.
 4. Remember that `NEXT_PARTNER`, `NEXT_PUBLIC_*`, branding and the RPC network list are fixed at build time: restart `yarn dev` and rebuild after changes.
 
-## 3. Turn off developer tools
+## 3. Configure the partner build
 
-Partner sites must not expose the reference app's developer UI, unless the user asks to keep it.
-
-- **If `README.md` documents a build-time switch for developer tools, set it off in `.env.local` and the host environment.** Verify the routes and query overrides below even when using the switch.
-- Otherwise remove them, scoped to this checkout:
-  - `/dev` and child routes, the legacy inspector route, developer navigation, Demo controls, inspectors, walkthroughs, SDK download UI and their now-unused modules (`features/developer-tools/`, `features/eip712-inspector/`, `features/partner-selector/`, `@developer-tools` / `@developer-inspector` aliases, developer-only CSS). Audit all consumers first and replace developer branches with the normal production behavior.
-  - `debug=true`, partner/`api=` query overrides, test-backend selection and the `debug` redirects in `next.config.ts`. The configured `NEXT_PARTNER` and production backend must win over any URL parameter.
-  - Sample/`mockorders` branches, only after every entry point is gone.
-  - Inspector-only dependencies (`prism-react-renderer`, `react-json-view-lite` and its `app/globals.css` import) via Yarn. **Keep** `react-virtuoso`.
-- **Do not touch:** real quotes, reviewed minimums, wallet/account/chain guards, order status, cancellation, settlement, `use-spot-partner-chains` network filtering, Orbs attribution and legal links. Before editing `lib/spot/order-link.ts` or `lib/swap/activity.ts`, make sure pending swaps referencing older backends still resolve — never silently drop a pending submission. Consult the SDK skills under `node_modules/@orbs-network/spot-ui/dist/integration-skills/` before touching trading paths.
-- Search for leftover `/dev`, `debug`, `mockorders`, inspector and alias references. Confirm `/dev`, its subroutes, the inspector and `?debug=true` no longer expose developer tools, and that old partner and `api=` query overrides cannot change the configured partner or production backend.
+Set `NEXT_PUBLIC_DEVELOPER_TOOLS=false` in the local and hosting build environments. Keep the reference tools in source. Verify that the playground and inspector return 404 and that debug, partner and API query parameters cannot select a different partner or backend. Preserve existing pending-order lookup and recovery.
 
 ## 4. Preview and validate
 
-1. Run `yarn typecheck`, `yarn lint` and `yarn build`; fix failures you introduced.
-2. Start `yarn dev` and check the real app at desktop and mobile widths in light and dark: branding, metadata/icons, swap and advanced-order forms (quotes and errors, no signing), history, menus and the wallet dialog.
-3. Compare against the unmodified reference at the same sizes and themes: use the reference deployment URL from `README.md` if one is listed; otherwise run the upstream revision from a temporary detached `git worktree` on another port. This worktree is only for comparison; do not switch the partner checkout's branch or create a setup branch. Fix unintended layout differences. If comparison is impossible, say so rather than claiming parity.
-4. Show the user an accessible preview where the platform supports one. Do not assume a remote localhost URL is accessible or expose a development server through an insecure tunnel. The current root layout shows an incomplete-setup screen without RPC rather than the trading interface; report this limitation and continue independent work. Do not fabricate credentials or bypass production guards to imply trading works. If the user requested publication, continue to hosting without requesting approval again unless they requested a design review or a decision remains necessary.
+1. For a design review before RPC setup, run `SPOT_BRAND_PREVIEW=true yarn dev` and open the home page. Verify the configured name, logo and theme at desktop and mobile widths. This local view shows branded swap panels with wallets and live quotes disabled. Share an accessible preview where supported. If the request ends at a branding preview, report what was reviewed and stop.
+2. For the full app, configure the partner RPC and restart without preview mode. Run `yarn typecheck`, `yarn lint` and `yarn build`. Check branding, metadata, light/dark themes, swap and advanced-order forms, history, menus and the wallet dialog using read-only interactions.
+3. Compare the configured interface with the unmodified reference at the same sizes and themes using the reference URL from the README or a temporary detached worktree. Keep the partner checkout on its current branch. Report any checks blocked by missing access.
+4. Respect requested design review and publication approval. An instruction to finalize the design alone authorizes design completion only. If publication was already authorized, proceed after the required checks and approvals.
 
 ## 5. Select hosting and publish
 
-Publish only if requested or authorized by an established update workflow. First reuse a verified existing deployment, then honor the user's chosen provider, then consider a suitable authenticated account with clear ownership and plan eligibility. Otherwise recommend Netlify. Ask one ownership question if the account or team is ambiguous; never guess. If the chosen provider is incompatible or unavailable, explain and offer a compatible alternative. If no suitable account is available or signup is declined, finish independent local work and report what remains pending.
+Follow shared hosting selection after the requested design review and publication approval. Supply the Next.js deployment requirements below when evaluating each provider.
 
 For every host, confirm the installed Next.js version, server route support, build/runtime environment, account plan and current commercial-use terms. Use supported framework-aware builds, never a static export or SPA fallback. Confirm the intended source, configured partner, supported networks, server-only secrets, API input and method restrictions, and shared rate limiting. Verify the draft before production and the stable URL afterward. Preserve existing project linkage and record any available rollback path. Do not request paid changes without authorization. Git-connected deployment is optional and requires explicit authorization for commits and pushes.
 
@@ -76,9 +69,7 @@ For Vercel, use the existing `vercel.json` where suitable and check [current Ver
 
 ### Netlify
 
-Help the user create or sign in to their own Netlify account if needed; explain that it hosts their app and guide them through authentication in their browser. Check the actual account, current plan, limits and potential charges. The agent handles the CLI, site selection or creation, settings, build, deployment and checks using available tools; do not ask the user to run commands or configure environment variables. Reuse the verified existing site when there is one. For a new site, pick an available reasonable address based on the app name unless the user supplied a preference, and explain that it can be changed later. Ask only when account ownership, a paid action, or another necessary decision cannot be determined or performed by the agent. If account access or pricing cannot be verified, prepare what is possible and explain what is pending.
-
-Read and follow the shared [Netlify hosting skill](https://github.com/orbs-network/agent-skills/blob/master/skills/netlify-hosting/SKILL.md) for account, cost, site, deployment and hosting verification. This skill delegates choosing an available site address to the agent, including when a suggested name is taken; that overrides the shared skill's instructions to ask for a name. If the shared skill cannot be accessed, follow the checked-in [Netlify fallback](references/netlify-fallback.md) and report that it was unavailable. Apply these Spot-specific requirements in either case:
+Follow the Netlify procedure from the pinned shared workflow for sign-in, account ownership, cost and site naming. If unavailable, use the [local Netlify fallback](references/netlify-fallback.md). Apply these Spot-specific requirements:
 
 1. **Build settings.** Use Netlify's [Next.js runtime](https://docs.netlify.com/build/frameworks/framework-setup-guides/nextjs/overview/) so route handlers deploy as functions — never a static export, `dist/` upload or SPA catch-all. Confirm Netlify supports the installed Next.js version. If no `netlify.toml` exists, add a minimal one:
 
@@ -96,11 +87,11 @@ Deploy a framework-aware draft and confirm the generated deployment includes the
 
 ## WalletConnect setup
 
-When configuring or handing off WalletConnect, read the shared [WalletConnect setup skill](https://github.com/orbs-network/agent-skills/blob/master/skills/walletconnect-setup/SKILL.md). Keep Spot's `NEXT_PUBLIC_PROJECT_ID` build-time configuration and the verification and handoff steps below. If the shared skill cannot be accessed, follow the [local WalletConnect fallback](references/walletconnect-fallback.md) and report that the shared skill was unavailable. WalletConnect is optional and must not block launch when no ID was supplied.
+When configuring or handing off WalletConnect, load the WalletConnect skill from the pinned shared workflow. Keep Spot's `NEXT_PUBLIC_PROJECT_ID` build-time configuration and the verification and handoff steps below. If the shared skill cannot be accessed, follow the [local WalletConnect fallback](references/walletconnect-fallback.md) and report that the shared skill was unavailable. WalletConnect is optional and must not block launch when no ID was supplied.
 
 ## 6. Verify
 
-On the draft and then the production URL: HTTPS, branding, metadata and assets, desktop and mobile, light and dark, keyboard access, direct loads and refreshes of routes, and console/network errors. Check that unsupported RPC methods, networks and malformed inputs are rejected without forwarding, and shared limits are enforced; make read-only requests to the server routes for each enabled chain, then check quotes and the wallet dialog. Confirm developer tools stay removed. If WalletConnect is configured, the exact production origin must be allowed in its dashboard; test pairing separately. Do not sign, approve, send or trade without explicit authorization. Report unverified checks as unverified.
+On the draft and then the production URL: HTTPS, branding, metadata and assets, desktop and mobile, light and dark, keyboard access, direct loads and refreshes of routes, and console/network errors. Check that unsupported RPC methods, networks and malformed inputs are rejected without forwarding, and shared limits are enforced; make read-only requests to the server routes for each enabled chain, then check quotes and the wallet dialog. Confirm the partner build disables the developer routes and query overrides. If WalletConnect is configured, the exact production origin must be allowed in its dashboard; test pairing separately. Do not sign, approve, send or trade without explicit authorization. Report unverified checks as unverified.
 
 ## 7. Record and hand off
 

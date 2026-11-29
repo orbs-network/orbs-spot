@@ -10,10 +10,12 @@ const apiUrls = new Map([
 
 /** Select a trusted service from the page's API query parameter. */
 export function getSpotApiUrl(params: { get(name: string): string | null }): string {
+  if (process.env.NEXT_PUBLIC_DEVELOPER_TOOLS === "false") return DEFAULT_SPOT_API_URL;
   return apiUrls.get(params.get("api") ?? "") ?? DEFAULT_SPOT_API_URL;
 }
 
 /** An explicit API selection enables the same partner-testing features as debug mode. */
 export function isSpotDebugMode(params: { get(name: string): string | null }): boolean {
+  if (process.env.NEXT_PUBLIC_DEVELOPER_TOOLS === "false") return false;
   return params.get("debug") === "true" || apiUrls.has(params.get("api") ?? "");
 }
