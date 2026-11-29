@@ -8,18 +8,20 @@ import { formatAmount } from "@/lib/token-display";
 import styles from "./trade-toast-details.module.css";
 
 export type ToastAsset = {
-  token: { symbol?: string; name?: string; logoUrl?: string };
+  token: { symbol?: string; name?: string; logoUrl?: string; address?: string; chainId?: number; logoFallbackUrls?: string[] };
   amount?: string;
 };
 
 export type ToastTransaction = { label: string; hash: string };
 
 function AssetRow({ asset }: { asset: ToastAsset }) {
+  const token = asset.token;
+  const currency = token.address ? { address: token.address, chainId: token.chainId, name: token.name ?? "", symbol: token.symbol ?? "", logoUrl: token.logoUrl ?? "", logoFallbackUrls: token.logoFallbackUrls } : undefined;
   return <span className={styles.asset} data-toast-asset>
-    <CurrencyLogo symbol={asset.token.symbol} name={asset.token.name} logoUrl={asset.token.logoUrl}
+    <CurrencyLogo currency={currency} symbol={token.symbol} name={token.name} logoUrl={token.logoUrl}
       className="size-[18px] shrink-0" fallbackClassName="text-[8px]" />
     <span className={styles.value} translate="no">
-      {asset.amount && <span className="tabular-nums" aria-label={asset.amount} data-raw-amount={asset.amount}>{formatAmount(asset.amount) || asset.amount} </span>}
+      {asset.amount && <span className={`${styles.amount} tabular-nums`} aria-label={asset.amount} data-raw-amount={asset.amount}>{formatAmount(asset.amount) || asset.amount} </span>}
       <span>{asset.token.symbol ?? "Token"}</span>
     </span>
   </span>;

@@ -8,7 +8,7 @@ import { Avatar, AvatarFallback } from "./avatar";
 import { cn, getFirstAndLastLetter } from "@/lib/utils";
 
 type Props = {
-  currency?: Currency;
+  currency?: Pick<Currency, "chainId" | "address" | "logoUrl" | "logoFallbackUrls" | "symbol" | "name">;
   symbol?: string;
   logoUrl?: string;
   name?: string;

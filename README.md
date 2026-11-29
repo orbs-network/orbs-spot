@@ -14,8 +14,9 @@ and the version-matched skills bundled with the installed SDK.
 
 ## White-label setup
 
-Copy `.env.example` to `.env.local`, set either `RPC_URLS` or `RPC_URL`, and
-configure your brand before building. Set `NEXT_PUBLIC_PROJECT_ID` to enable
+Copy `.env.example` to `.env.local` and configure your brand before building.
+The app uses the default public RPC endpoint from each chain definition without
+additional setup. Set `NEXT_PUBLIC_PROJECT_ID` to enable
 WalletConnect and mobile pairing; without it, browser-injected wallets and Safe
 apps can still connect. `APP_ID` identifies the fork in RPC requests; give each
 deployment a stable, unique ID. Every fork uses the reference layout independently
@@ -51,17 +52,38 @@ secret. Confirm that partner is enabled for the chains you intend to support
 before live trading. The developer playground remains available at `/dev` in
 local and deployed builds, including the Demo and SDK examples.
 
+The app sends host funnel events to the same Orbs BI endpoint as the Spot SDK.
+Host events include the site origin, an ephemeral session ID, product and event
+type, but no wallet addresses or token amounts. Submission success means the
+order was accepted; fills are reported separately when observed in the open app.
+The developer playground does not send host funnel events. SDK analytics is a
+separate stream with its own payload and is disabled for playground clients.
+
 ## Deploy your fork
 
 1. In `.env.local`, set your brand and `NEXT_PARTNER`. To enable WalletConnect,
    create a partner-owned project, set `NEXT_PUBLIC_PROJECT_ID`, and allow the
    exact site origin in its dashboard. Set `NEXT_PUBLIC_APP_URL` to that origin.
-2. Configure `RPC_URLS` as a JSON object mapping supported chain IDs to private
+2. RPC setup is optional: by default the app uses public endpoints from the chain
+   definitions. These endpoints can throttle requests or become unavailable, so
+   monitor them and use a managed provider for production capacity. To override
+   them, configure `RPC_URLS` as a JSON object mapping supported chain IDs to private
    HTTP(S) RPC URLs, for example `'{"1":"https://ethereum.example","56":"https://bsc.example"}'`.
    With `RPC_URLS` alone, only the listed trading networks appear. Alternatively,
    use `RPC_URL` for a chain-aware gateway that accepts `chainId` and `appId`
    query parameters. If both are set, unmapped chains use the gateway. The app
    verifies `eth_chainId` before using an RPC endpoint.
+   With public defaults, browser RPC reads go directly to the public RPC, which
+   must allow browser requests and can see wallet addresses and the user's IP.
+   When either RPC setting is configured, browser reads use server-side routes.
+   Run `yarn check:public-rpcs` to check each trading network's public endpoint,
+   browser CORS, chain ID and 40-call multicall. This is a point-in-time health
+   check, not a load test or an availability guarantee. Server-side upstream
+   429s emit `rpc_rate_limited` events with the route and chain ID in host logs.
+   Set `RPC_LOG_REQUESTS=true` to log server route request counts by chain;
+   direct browser-to-public-RPC traffic requires separate provider monitoring.
+   Ethereum and Monad browser reads can fail over to a second public endpoint
+   after a provider outage or rate limit; other networks have one endpoint.
 3. Set the same build and server environment values on a host that supports
    Next.js server routes. `NEXT_PARTNER`, `NEXT_PUBLIC_*`, branding, and the
    configured RPC network IDs are selected at build time; rebuild after changes.
@@ -89,10 +111,10 @@ on your fork, you can start with a prompt such as:
 
 For partner builds set `NEXT_PUBLIC_DEVELOPER_TOOLS=false` locally and in the host build environment. This disables the developer routes and partner/backend query overrides. The reference build retains its existing behavior when the setting is absent.
 
-Run `SPOT_BRAND_PREVIEW=true yarn dev` to review the configured brand mark, palette and swap panels locally before RPC setup. This view mounts no wallet or trading providers. Restart normally with the partner RPC configuration for live interface checks. Production always uses the regular setup checks.
+Run `SPOT_BRAND_PREVIEW=true yarn dev` to review the configured brand mark, palette and swap panels locally. This view mounts no wallet or trading providers. Restart normally for live interface checks. Production always uses the regular setup checks.
 
-Supply your actual Spot partner identifier and partner-owned WalletConnect and
-RPC configuration when available. Never paste private keys or seed phrases into
+Supply your actual Spot partner identifier and partner-owned WalletConnect configuration
+when available. RPC configuration is optional. Never paste private keys or seed phrases into
 an agent prompt. For a later appearance-only change, ask for `spot-theme`.
 Configure deployment for your own fork and hosting project.
 

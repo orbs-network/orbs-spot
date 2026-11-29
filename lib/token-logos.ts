@@ -30,7 +30,7 @@ export function getTokenLogoScale(src?: string): number {
   ) ? 1.5 : 1;
 }
 
-export function getTokenLogoSources({ currency, logoUrl }: { currency?: Currency; logoUrl?: string }): string[] {
+export function getTokenLogoSources({ currency, logoUrl }: { currency?: Pick<Currency, "chainId" | "address" | "logoUrl" | "logoFallbackUrls">; logoUrl?: string }): string[] {
   const chain = currency?.chainId ? ASSET_CHAINS[currency.chainId] : undefined;
   const address = currency?.address;
   const assetLogo = chain && address && isAddress(address, { strict: false })

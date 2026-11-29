@@ -2,13 +2,13 @@ import {
   createPublicClient,
   erc20Abi,
   hexToString,
-  http,
   type Address,
   type Chain,
 } from "viem";
 import type { TokenInfo } from "./inspect";
+import { browserRpcTransport } from "@/lib/browser-rpc";
 
-/** Reads use the same server-side RPC configuration as the rest of the app. */
+/** Reads use the same RPC routing as the rest of the app. */
 export async function fetchTokenMetadata(
   chain: Chain,
   address: Address,
@@ -16,11 +16,7 @@ export async function fetchTokenMetadata(
 ): Promise<TokenInfo> {
   const client = createPublicClient({
     chain,
-    transport: http(`/api/rpc?chainId=${chain.id}`, {
-      timeout: 10_000,
-      retryCount: 0,
-      fetchOptions: { signal },
-    }),
+    transport: browserRpcTransport(chain, signal),
   });
   const [decimalsResult, symbolResult] = await Promise.allSettled([
     client.readContract({ address, abi: erc20Abi, functionName: "decimals" }),

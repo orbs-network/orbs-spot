@@ -6,7 +6,7 @@ import { ADDITIONAL_CHAIN_TOKENS } from "./additional-chain-tokens";
 import { wCurrencies } from "./wrapped-currencies";
 import { robinhoodChain, SUPPORTED_CHAINS } from "./consts";
 import type { Currency } from "./types";
-import { MAX_DEFAULT_TOKENS, mergeTokenLists, parseTokenList } from "./token-list";
+import { mergeTokenLists, parseTokenList } from "./token-list";
 import {
   getNativeTokenLogoUrl,
   sortByBaseAssets,
@@ -60,7 +60,7 @@ export async function getCurrencies(
   const seedTokens = ADDITIONAL_CHAIN_TOKENS[chainId]
     ?? (wCurrencies[chainId] ? [wCurrencies[chainId]] : []);
   if (!name) {
-    return sortByBaseAssets(mergeTokenLists(nativeToken ? [nativeToken, ...seedTokens] : seedTokens, chainId), chainId).slice(0, MAX_DEFAULT_TOKENS);
+    return sortByBaseAssets(mergeTokenLists(nativeToken ? [nativeToken, ...seedTokens] : seedTokens, chainId), chainId);
   }
 
   const response = await axios.get<{ tokens?: unknown[] }>(
@@ -74,7 +74,6 @@ export async function getCurrencies(
     ...parseTokenList(response.data.tokens, chainId),
   ], chainId);
 
-  // Keep native, default, and popular assets before trimming the remote list.
-  // Other tokens remain available through contract-address import.
-  return sortByBaseAssets(tokens, chainId).slice(0, MAX_DEFAULT_TOKENS);
+  // Keep the catalog searchable; the selector limits displayed rows separately.
+  return sortByBaseAssets(tokens, chainId);
 }

@@ -8,10 +8,10 @@ import { spendableNativeBalance } from "@/lib/spendable-balance";
 import { useBalance } from "./use-balances";
 import { useDataChainId } from "./use-data-chain-id";
 
-export function useSpendableBalance(currency?: Currency) {
+export function useSpendableBalance(currency?: Currency, reserveForGas = true) {
   const balance = useBalance(currency);
   const chainId = useDataChainId();
-  const native = !!currency && isNativeAddress(currency.address);
+  const native = reserveForGas && !!currency && isNativeAddress(currency.address);
   const gas = useGasPrice({ chainId, query: {
     enabled: native && !!balance.wei && BigInt(balance.wei) > BigInt(0),
     staleTime: 30_000, refetchInterval: native ? 30_000 : false,

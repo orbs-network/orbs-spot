@@ -9,7 +9,7 @@ import {
   ink,
   katana,
   linea,
-  mainnet,
+  mainnet as viemMainnet,
   mantle,
   monad,
   optimism,
@@ -24,6 +24,13 @@ import {
 import { defineChain } from "viem";
 import { ADDITIONAL_CHAIN_TOKENS } from "./additional-chain-tokens";
 import { FormTab } from "./types";
+
+// The viem Ethereum default can reject public browser requests. PublicNode is
+// the tested default; deployments can still override it with a managed RPC.
+export const mainnet = defineChain({
+  ...viemMainnet,
+  rpcUrls: { default: { http: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"] } },
+});
 
 export const hyperEvmChain = defineChain({
   id: 999,

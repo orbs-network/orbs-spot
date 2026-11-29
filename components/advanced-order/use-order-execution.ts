@@ -6,6 +6,7 @@ import { trackFunnel } from "@/lib/funnel-analytics";
 
 import { toast } from "sonner";
 import { TradeToastDetails } from "@/components/ui/trade-toast-details";
+import orderToastStyles from "@/components/ui/order-fill-toast.module.css";
 import { CREATE_ORDER_TOAST_ID } from "./constants";
 import { useConnection } from "wagmi";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,13 +17,14 @@ import {
   createOrderExecutor,
   ExecutionPhase,
   ExecutionStatus,
+  type ExecutionSnapshot,
 } from "@/lib/spot/execution";
 import { useOrderModel } from "./use-order-form";
 import { useClient } from "./use-order-client";
 import { useWalletInteractions } from "./hooks";
 import { isUserRejectedError } from "@/lib/tx-rejection";
 import { createElement, useCallback, useRef, useSyncExternalStore } from "react";
-import type { Order } from "@orbs-network/spot-ui";
+import { OrderStatus, OrderVariant, type Order } from "@orbs-network/spot-ui";
 import { isNativeAddress } from "@/lib/spot/token-utils";
 import { useSubmissionPreview } from "@/lib/submission-preview";
 import { useActionHandlers } from "@/lib/hooks/use-action-handlers";
@@ -35,6 +37,9 @@ import { getFillTransactionHash } from "@/lib/swap/activity";
 import { createSubmissionToast } from "@/lib/spot/submission-toast";
 import { createLoadingToast } from "@/lib/loading-toast";
 import { formatDisplayAmount } from "@/lib/token-display";
+import { refreshBalancesAfterFill, refreshTokenBalances } from "@/lib/balance-client";
+import { zeroAddress } from "viem";
+import { notifyOrderFilled } from "@/lib/spot/fill-notifications";
 
 // Every invocation owns its executor. Only the current review can publish into
 // the form; closing it leaves the captured submission and its toast running.
@@ -46,6 +51,15 @@ const submissions = createOrderSubmissionManager((execution) =>
 class SubmissionPreflightError extends Error {}
 
 type SubmissionView = "review" | "preparing" | "progress" | "success" | "failed";
+
+export function getOrderSubmissionView(snapshot: ExecutionSnapshot): SubmissionView {
+  if (snapshot.status === ExecutionStatus.SUCCESS) return "success";
+  if (snapshot.status === ExecutionStatus.FAILED || snapshot.error) return "failed";
+  if (snapshot.status === ExecutionStatus.LOADING && snapshot.phase !== ExecutionPhase.REJECTED) {
+    return snapshot.phase === ExecutionPhase.PREPARING || snapshot.phase === ExecutionPhase.IDLE ? "preparing" : "progress";
+  }
+  return "review";
+}
 
 // Call once in SubmitOrder and pass the result to its review/status components.
 // This hook owns app state; lib/spot/execution.ts shows the wallet + SDK sequence.
@@ -80,7 +94,7 @@ export function useOrderExecution() {
     useOrderSubmitFlowStore.getState().setPendingWrappedInputAddress(undefined);
   }, []);
 
-  const submitOrder = useCallback(() => {
+  const submitOrder = useCallback((onSubmitted?: () => void) => {
     const executionClient = client.data;
     const submissionToast = deferredToast.current?.isDeferred()
       ? deferredToast.current
@@ -94,6 +108,8 @@ export function useOrderExecution() {
       let submission: ReturnType<typeof submissions.start> | undefined;
       let toastId: string | undefined;
       let executionError: string | undefined;
+      let failedPhase: ExecutionPhase | undefined;
+      let lastWalletStep: "wrap" | "approve" | "sign" | undefined;
       let confirmedWrappedSymbol: string | undefined;
       let wrapTxHash: string | undefined;
       let approvalTxHash: string | undefined;
@@ -170,12 +186,22 @@ export function useOrderExecution() {
         const loadingToast = createLoadingToast(currentToastId);
         const wrappedNativeToken = getWrappedNativeCurrency(chainId);
         const executor = createOrderExecutor((execution) => {
+          const walletStep = execution.phase === ExecutionPhase.WRAPPING ? "wrap"
+            : execution.phase === ExecutionPhase.APPROVING ? "approve"
+            : execution.phase === ExecutionPhase.SIGNING ? "sign" : undefined;
+          if (walletStep && walletStep !== lastWalletStep) {
+            lastWalletStep = walletStep;
+            trackFunnel({ name: "wallet_step_requested", product: "advanced", step: walletStep });
+          }
           // No wallet prompt remains once signing finishes. The next order may
           // start while this request is being accepted by the server.
           if (execution.phase === ExecutionPhase.SUBMITTING) {
             releaseWallet?.();
             releaseWallet = undefined;
           }
+          // Close while the last pending snapshot is still visible. The success
+          // snapshot would otherwise flash during the dialog's exit transition.
+          if (execution.phase === ExecutionPhase.SUCCESS && currentSubmission.isCurrent()) onSubmitted?.();
           currentSubmission.publish(execution);
           wrapTxHash = execution.wrapTxHash ?? wrapTxHash;
           approvalTxHash = execution.approvalTxHash ?? approvalTxHash;
@@ -204,6 +230,7 @@ export function useOrderExecution() {
             if (!confirmedWrappedSymbol && !wrapTxHash && !approvalTxHash) submissionToast.publish(() => toast.dismiss(currentToastId));
           } else if (execution.error) {
             executionError = execution.error.message;
+            failedPhase = execution.failedPhase;
           }
         });
         // Capture the form and wallet scope once, before the first wallet request.
@@ -234,11 +261,14 @@ export function useOrderExecution() {
         fillTxHash = getFillTransactionHash(order);
         acceptedOrder = order;
         publishPreview("Order placed", "success");
-        submissionToast.publishSuccess(() => toast.success("Order placed", { id: currentToastId, description: toastDetails(), duration: 8_000, closeButton: true }));
+        submissionToast.publishSuccess(() => toast.success("Order placed", { id: currentToastId, description: toastDetails(), duration: 30_000, closeButton: true, classNames: { toast: orderToastStyles.toast } }));
+        if (order.type !== OrderVariant.SWAP && order.status === OrderStatus.Completed) {
+          notifyOrderFilled(order, executionClient.apiUrl, { input: inputToken, output: outputToken });
+        }
         // A refresh failure must not turn an accepted order into a failed submission.
         void invalidateOrderQueries(queryClient, { partner: executionClient.partner, apiUrl: executionClient.apiUrl, chainId, account: address }).catch(() => undefined);
       } catch (error) {
-        trackFunnel({ name: "submission_failed", product: "advanced" });
+        trackFunnel({ name: failedPhase === ExecutionPhase.SUBMITTING ? "submission_unconfirmed" : "submission_failed", product: "advanced" });
         const wrappedGuidance = confirmedWrappedSymbol
           ? `Your input was wrapped to ${confirmedWrappedSymbol}. Select ${confirmedWrappedSymbol} for your next order.`
           : undefined;
@@ -277,6 +307,20 @@ export function useOrderExecution() {
       } finally {
         releaseWallet?.();
         submission?.complete();
+        if (address && chainId && (wrapTxHash || approvalTxHash || acceptedOrder?.fills.length)) {
+          const extra = [inputToken?.address, outputToken?.address,
+            ...(wrapTxHash || approvalTxHash ? [zeroAddress] : []),
+            ...(wrapTxHash ? [getWrappedNativeCurrency(chainId)?.address] : []),
+          ];
+          if (acceptedOrder?.fills.length) {
+            void refreshBalancesAfterFill(queryClient, chainId, address,
+              [acceptedOrder.srcTokenAddress, acceptedOrder.dstTokenAddress], extra,
+              `${acceptedOrder.id}:${acceptedOrder.srcAmountFilled}:${acceptedOrder.dstAmountFilled}`,
+              acceptedOrder.fills.map(fill => fill.txHash));
+          } else {
+            void refreshTokenBalances(queryClient, chainId, address, extra).catch(() => undefined);
+          }
+        }
       }
     };
     // Each submission reports its own outcome. It is never retried automatically.
@@ -285,13 +329,7 @@ export function useOrderExecution() {
   const isSubmitting = snapshot.status === ExecutionStatus.LOADING;
   // Keep the executor's actual status intact. The view only decides which UI
   // to show, including a button loader while allowance is being checked.
-  let view: SubmissionView = "review";
-  if (snapshot.status === ExecutionStatus.SUCCESS) view = "success";
-  else if (snapshot.status === ExecutionStatus.FAILED || snapshot.error) view = "failed";
-  else if (isSubmitting && snapshot.phase !== ExecutionPhase.REJECTED) {
-    view = snapshot.phase === ExecutionPhase.PREPARING || snapshot.phase === ExecutionPhase.IDLE
-      ? "preparing" : "progress";
-  }
+  const view = getOrderSubmissionView(snapshot);
 
   const reviewDisabled = isSubmitting || !address || !client.data || !inputToken || !outputToken ||
     !form.canSubmit || market.noLiquidity || market.isLoading || Boolean(market.error) || !market.value;

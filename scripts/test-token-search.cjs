@@ -1,0 +1,43 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const Module = require("node:module");
+const ts = require("typescript");
+
+function load(file, mocks = {}) {
+  const path = `${process.cwd()}/${file}`;
+  const mod = new Module(path, module);
+  mod.filename = path;
+  mod.paths = module.paths;
+  const native = mod.require.bind(mod);
+  mod.require = name => mocks[name] ?? native(name);
+  mod._compile(ts.transpileModule(fs.readFileSync(path, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017, esModuleInterop: true } }).outputText, path);
+  return mod.exports;
+}
+const currencies = Array.from({ length: 60 }, (_, index) => ({ address: `0x${(index + 1).toString(16).padStart(40, "0")}`, name: `Token ${index + 1}`, symbol: `TK${index + 1}`, decimals: 18, logoUrl: "" }));
+
+test("the catalog remains complete while selector results are capped at 40", async () => {
+  const { getCurrencies } = load("lib/get-currencies.ts", {
+    axios: { __esModule: true, default: { get: async () => ({ data: { tokens: currencies } }) } },
+    "./additional-chain-tokens": { ADDITIONAL_CHAIN_TOKENS: {} },
+    "./wrapped-currencies": { wCurrencies: {} },
+    "./consts": { robinhoodChain: { id: 4663 }, SUPPORTED_CHAINS: [] },
+    "./token-list": { mergeTokenLists: list => list, parseTokenList: list => list },
+    "./utils": { getNativeTokenLogoUrl: () => "", sortByBaseAssets: list => list },
+  });
+  const catalog = await getCurrencies(56);
+  assert.equal(catalog.length, 60);
+  const { useCurrencies } = load("lib/hooks/use-currencies.ts", {
+    react: { useMemo: fn => fn() },
+    wagmi: { useConnection: () => ({ chainId: 56 }), useReadContracts: () => ({ data: undefined, isPending: false }) },
+    "../utils": { getTokenKey: value => value.toLowerCase(), isNativeAddress: () => false, sortTokens: list => list,
+      filterCurrencies: (list, query) => list.filter(item => item.name.toLowerCase().includes(query[0].toLowerCase())) },
+    "../token-list": { MAX_DEFAULT_TOKENS: 40, prioritizeSelectorTokens: list => list },
+    "./use-currencies-query": { useCurrenciesQuery: () => ({ data: catalog, isError: false, isLoading: false }) },
+    "./use-balances": { useBalances: () => ({ data: {} }) },
+    "./use-data-chain-id": { useDataChainId: () => 56 },
+  });
+  assert.equal(useCurrencies().currencies.length, 40);
+  assert.deepEqual(useCurrencies("Token 55").currencies.map(item => item.name), ["Token 55"]);
+});

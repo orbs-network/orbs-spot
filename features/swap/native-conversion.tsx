@@ -18,6 +18,8 @@ import { useConnection } from "wagmi";
 import { useSubmissionPreview } from "@/lib/submission-preview";
 import { acquireSubmissionLock, isSubmissionBusy, subscribeSubmissionLock } from "@/lib/spot/submission-lock";
 import { createLoadingToast } from "@/lib/loading-toast";
+import { refreshTokenBalances } from "@/lib/balance-client";
+import { zeroAddress } from "viem";
 
 export function SubmitNativeConversion({ direction }: { direction: NativeConversion }) {
   const t = useTranslations();
@@ -110,7 +112,9 @@ export function SubmitNativeConversion({ direction }: { direction: NativeConvers
       releaseWallet?.();
       submitting.current = false;
       // A broadcast may have succeeded even if waiting for its receipt failed.
-      void queryClient.invalidateQueries({ queryKey: ["balances"] });
+      if (transactionHash && account) {
+        void refreshTokenBalances(queryClient, chainId, account, [inputCurrency.address, outputCurrency.address, zeroAddress]).catch(() => undefined);
+      }
     }
   }
 

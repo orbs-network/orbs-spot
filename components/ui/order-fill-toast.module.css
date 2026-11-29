@@ -1,0 +1,29 @@
+/* Keep the confirmation next to the title and the details on a full-width row. */
+:global([data-sonner-toaster]) .toast:global([data-sonner-toast][data-styled="true"]) {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) 16px minmax(0, 1fr);
+  align-items: start;
+  gap: 2px 6px;
+}
+
+:global([data-sonner-toaster]) .toast :global([data-content]) {
+  display: contents;
+}
+
+:global([data-sonner-toaster]) .toast :global([data-title]) {
+  grid-column: 1;
+  grid-row: 1;
+  padding-right: 0;
+}
+
+:global([data-sonner-toaster]) .toast :global([data-icon]) {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 2px 0 0;
+}
+
+:global([data-sonner-toaster]) .toast :global([data-description]) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+}

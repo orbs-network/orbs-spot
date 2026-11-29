@@ -9,13 +9,13 @@ import { useOrderSubmitFlowStore } from "@/lib/hooks/store";
 import { useTranslations } from "@/lib/use-translations";
 import { OrderType, type Order } from "@orbs-network/spot-ui";
 import { ExecutionPhase } from "@/lib/spot/execution";
-import { useOrderExecution } from "./use-order-execution";
-import { useEffect, useState } from "react";
+import { getOrderSubmissionView, useOrderExecution, type OrderExecution } from "./use-order-execution";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useConnection } from "wagmi";
 import { getOrderTitle } from "./utils";
 import { SubmitOrderPanel } from "./review-panel";
 import { useOrderForm } from "./use-order-form";
-import { useOrderReview } from "./use-order-review";
+import { OrderReviewSnapshotContext, useOrderReview } from "./use-order-review";
 import { OrderDetailsModal } from "@/features/order-history/details-modal";
 
 export function SubmitOrder() {
@@ -42,6 +42,12 @@ export function SubmitOrder() {
   const orderType = order.form.orderType === OrderType.LIMIT
     ? orderTitle
     : `${orderTitle} ${order.form.values.isMarketOrder ? "Market" : "Limit"}`;
+  const currentReview = useRef({ execution, order, orderType });
+  useLayoutEffect(() => { currentReview.current = { execution, order, orderType }; }, [execution, order, orderType]);
+  const [closingSnapshot, setClosingSnapshot] = useState<{
+    execution: OrderExecution; order: ReturnType<typeof useOrderReview>; orderType: string;
+  } | null>(null);
+  const outgoing = open ? null : closingSnapshot;
 
   useEffect(() => {
     if (phase === ExecutionPhase.REJECTED) returnToReview();
@@ -50,10 +56,21 @@ export function SubmitOrder() {
   function openReview() {
     trackFunnel({ name: "review_opened", product: "advanced" });
     if (!isSubmitting) returnToReview();
+    setClosingSnapshot(null);
     setOpen(true);
   }
 
+  function freezeReview() {
+    const snapshot = useOrderSubmitFlowStore.getState().execution;
+    setClosingSnapshot({
+      ...currentReview.current,
+      execution: { ...currentReview.current.execution, ...snapshot, view: getOrderSubmissionView(snapshot) },
+    });
+  }
+
   function closeReview() {
+    if (!useOrderSubmitFlowStore.getState().isReviewOpen) return;
+    freezeReview();
     setOpen(false);
     if (isSubmitting || view === "success") {
       detachSubmission();
@@ -68,6 +85,14 @@ export function SubmitOrder() {
     // Retain the created order independently of the submission flow's reset.
     setPreviewOrder(execution.order);
     closeReview();
+  }
+
+  function closeAfterSubmission() {
+    if (!useOrderSubmitFlowStore.getState().isReviewOpen) return;
+    freezeReview();
+    setOpen(false);
+    detachSubmission();
+    setInputAmount("");
   }
 
   if (isDeveloperPlayground) {
@@ -101,10 +126,12 @@ export function SubmitOrder() {
             onCloseAutoFocus={event => { if (previewOrder) event.preventDefault(); }}
             className="flex flex-col w-[calc(100vw-1rem)] overflow-hidden sm:max-w-[460px]"
           >
-            <DialogHeader><DialogTitle>{view === "success" ? "Order placed" : orderType}</DialogTitle></DialogHeader>
-            <div data-review-scroll className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain">
-              <SubmitOrderPanel execution={execution} onClose={closeReview} onViewOrder={viewOrder} />
-            </div>
+            <OrderReviewSnapshotContext.Provider value={outgoing?.order ?? null}>
+              <DialogHeader><DialogTitle>{(outgoing?.execution.view ?? view) === "success" ? "Order placed" : outgoing?.orderType ?? orderType}</DialogTitle></DialogHeader>
+              <div data-review-scroll className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain">
+                <SubmitOrderPanel execution={outgoing?.execution ?? execution} onClose={closeReview} onViewOrder={viewOrder} onSubmitted={closeAfterSubmission} />
+              </div>
+            </OrderReviewSnapshotContext.Provider>
           </DialogContent>
         </Dialog>
         <OrderDetailsModal

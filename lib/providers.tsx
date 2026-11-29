@@ -13,6 +13,7 @@ import { WalletReturnReconnect } from "@/features/wallet-connection/return-recon
 import { WalletConnectionProvider } from "@/features/wallet-connection/provider";
 import { AppLoading } from "@/components/app-loading";
 import { PendingSwapMonitor } from "@/features/swap/activity";
+import { OrderFillMonitor } from "@/features/order-history/order-fill-monitor";
 import { useIsMobile } from "./hooks/use-is-mobile";
 
 const AppProvider = dynamic(
@@ -79,6 +80,7 @@ export function Providers({
           <QueryClientProvider client={queryClient}>
             <WalletReturnReconnect />
             <PendingSwapMonitor />
+            <OrderFillMonitor />
             <RainbowKitProvider
               theme={walletTheme}
               modalSize={isMobile ? "compact" : "wide"}

@@ -15,13 +15,13 @@ import {
   walletConnectWallet,
 } from "@rainbow-me/rainbowkit/wallets";
 import { useMemo } from "react";
-import { http, type Chain } from "viem";
+import type { Transport } from "viem";
+import { browserRpcTransport } from "./browser-rpc";
 import { SUPPORTED_CHAINS } from "./consts";
 import type { PartnerBrand } from "./partners/types";
 import { hasOrbsConnectModal } from "./partners/features";
 import { orbsPartner } from "@/lib/partners/orbs";
 
-const rpcProxyTransport = (chain: Chain) => http(`/api/rpc?chainId=${chain.id}`);
 const METAMASK_WALLETCONNECT_ID =
   "c57ca95b47569778a828d19178114f4db188b89b763c899ba0be274e97267d96";
 const WALLETCONNECT_STORAGE_PREFIX = "orbs-spot";
@@ -112,11 +112,11 @@ export const useWagmiConfig = ({ partnerBrand }: WagmiConfigOptions) => {
       transports: Object.fromEntries(
         SUPPORTED_CHAINS.map((chain) => [
           chain.id,
-          rpcProxyTransport(chain),
+          browserRpcTransport(chain),
         ]),
       ) as Record<
         (typeof SUPPORTED_CHAINS)[number]["id"],
-        ReturnType<typeof http>
+        Transport
       >,
 
       wallets: projectId ? [

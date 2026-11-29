@@ -8,7 +8,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { updateUrlSearchParams } from "@/lib/url-state";
 import { getChainName } from "@/lib/utils";
 import { useDataChainId } from "@/lib/hooks/use-data-chain-id";
-import { useOrders, useHistoryNotifications } from "@/components/advanced-order/use-order-client";
+import { useOrders } from "@/components/advanced-order/use-order-client";
 import { ORDER_HISTORY_CLOSE_RESET_DELAY, filterAndSortOrders, getPageHistoryFilter, type HistoryFilter } from "./format";
 import { useOrderSelection } from "./use-order-selection";
 import { useNetworkOrders } from "./use-network-orders";
@@ -21,7 +21,6 @@ export function useOrderHistory(presentation: "page" | "modal", onOpenChange: (o
   const singleNetwork = useOrders(presentation === "modal");
   const networks = useNetworkOrders(presentation === "page");
   const orders = presentation === "page" ? networks.data : singleNetwork.data.all;
-  useHistoryNotifications(orders);
   const [modalFilter, setModalFilter] = useState<OrderFilter>(
     OrderFilter.All,
   );

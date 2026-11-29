@@ -1,8 +1,23 @@
 import { getAddress, isAddress, zeroAddress } from "viem";
-import type { Currency } from "./types";
+import type { Balances, Currency } from "./types";
 import { normalizeTokenLogoUrl } from "./token-logos";
+import { getTokenKey } from "./utils";
 
-export const MAX_DEFAULT_TOKENS = 200;
+export const MAX_DEFAULT_TOKENS = 40;
+
+/** Keep the existing order within holdings, saved imports, and other tokens. */
+export function prioritizeSelectorTokens(currencies: readonly Currency[], balances?: Balances): Currency[] {
+  const held: Currency[] = [];
+  const imported: Currency[] = [];
+  const other: Currency[] = [];
+  for (const currency of currencies) {
+    const amount = balances?.[getTokenKey(currency.address)] ?? "0";
+    if (/^\d+$/.test(amount) && /[1-9]/.test(amount)) held.push(currency);
+    else if (currency.imported) imported.push(currency);
+    else other.push(currency);
+  }
+  return [...held, ...imported, ...other];
+}
 
 export function parseTokenList(tokens: unknown[], chainId: number): Currency[] {
   return tokens.flatMap((token): Currency[] => {

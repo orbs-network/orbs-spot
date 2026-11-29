@@ -1,4 +1,5 @@
-import { createPublicClient, erc20Abi, getAddress, http, isAddress } from "viem";
+import { createPublicClient, erc20Abi, getAddress, isAddress } from "viem";
+import { browserRpcTransport } from "@/lib/browser-rpc";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { Order } from "@orbs-network/spot-ui";
 import { SUPPORTED_CHAINS } from "@/lib/consts";
@@ -41,7 +42,7 @@ async function readTokens(tokens: OrderToken[], signal: AbortSignal): Promise<Or
   if (!chain) throw new Error("Unsupported token network");
   const client = createPublicClient({
     chain,
-    transport: http(`/api/rpc?chainId=${chain.id}`, { timeout: 10_000, retryCount: 0, fetchOptions: { signal } }),
+    transport: browserRpcTransport(chain, signal),
   });
   const results = await client.multicall({
     allowFailure: true,

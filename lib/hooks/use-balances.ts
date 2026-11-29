@@ -16,36 +16,10 @@ import { DEFAULT_CHAIN_ID } from "../consts";
 import { zeroAddress } from "viem";
 import { useDataChainId } from "./use-data-chain-id";
 import { useCurrenciesQuery } from "./use-currencies-query";
-import { MAX_BALANCE_TOKENS } from "../balance-config";
+import { fetchBalances, type BalanceResponse } from "../balance-client";
+import { MAX_DEFAULT_TOKENS } from "../token-list";
 
-type BalanceResponse = Record<string, string>;
-
-const postBalances = async ({
-  chainId,
-  address,
-  tokens,
-  signal,
-}: {
-  chainId?: number;
-  address?: string;
-  tokens: string[];
-  signal?: AbortSignal;
-}) => {
-  const batches = Array.from({ length: Math.ceil(tokens.length / MAX_BALANCE_TOKENS) }, (_, index) =>
-    tokens.slice(index * MAX_BALANCE_TOKENS, (index + 1) * MAX_BALANCE_TOKENS),
-  );
-  const balances = await Promise.all(batches.map(async batch => {
-    const response = await fetch("/api/balances", {
-      signal,
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chainId, address, tokens: batch }),
-    });
-    if (!response.ok) throw new Error("Failed to fetch balances");
-    return response.json() as Promise<BalanceResponse>;
-  }));
-  return Object.assign({}, ...balances) as BalanceResponse;
-};
+const FULL_BALANCE_REFRESH_MS = 120_000;
 
 const useWatchedBalanceAddresses = () => {
   const { chainId } = useConnection();
@@ -67,7 +41,7 @@ const useWatchedBalanceAddresses = () => {
       inputCurrency,
       outputCurrency,
       ...getPopularTokenForChain(tokenChainId),
-      ...(currencies?.map(currency => currency.address) ?? []),
+      ...(currencies?.slice(0, MAX_DEFAULT_TOKENS).map(currency => currency.address) ?? []),
       ...custom,
     ]).sort();
   }, [currencies, customCurrencies, inputCurrency, outputCurrency, tokenChainId]);
@@ -98,9 +72,13 @@ export const useBalances = () => {
   return useQuery<BalanceResponse>({
     queryKey,
     queryFn: ({ signal }) =>
-      postBalances({ chainId, address, tokens: watchedAddresses, signal }),
+      fetchBalances({ chainId, address, tokens: watchedAddresses, signal }),
     enabled: !!chainId && !!address && watchedAddresses.length > 0,
-    refetchInterval: 120_000,
+    // Targeted cache updates preserve dataUpdatedAt, so they do not postpone
+    // the periodic refresh of unrelated assets.
+    refetchInterval: query => query.state.status === "success" && query.state.fetchStatus === "idle" && query.state.dataUpdatedAt
+      ? Math.max(1_000, FULL_BALANCE_REFRESH_MS - (Date.now() - query.state.dataUpdatedAt))
+      : FULL_BALANCE_REFRESH_MS,
     refetchIntervalInBackground: false,
     staleTime: 60_000,
     gcTime: 5 * 60_000,

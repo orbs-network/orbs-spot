@@ -78,7 +78,6 @@ export default function RootLayout({
   const partner = getAppConfig();
   const rpcChainIds = process.env.NEXT_PUBLIC_RPC_CHAIN_IDS;
   const missingSetup = [
-    ...(!process.env.RPC_URL && !process.env.RPC_URLS ? ["RPC_URLS or RPC_URL"] : []),
     ...(rpcChainIds && !SPOT_CHAINS.some(chain => rpcChainIds.split(",").includes(String(chain.id)))
       ? ["a supported trading network in RPC_URLS"] : []),
     ...(process.env.NEXT_PARTNER && !isSpotPartnerIdentifier(process.env.NEXT_PARTNER)

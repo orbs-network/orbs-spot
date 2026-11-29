@@ -23,7 +23,7 @@ import { cancelOrder as cancelSdkOrder } from "@/lib/spot/cancellation";
 import { describeOrder } from "@/lib/spot/history";
 import type { HistoryOrder } from "@/lib/spot/order-tokens";
 import { toast } from "sonner";
-import { useBalances } from "@/lib/hooks/use-balances";
+import { refreshBalancesAfterFill, refreshTokenBalances } from "@/lib/balance-client";
 import {
   isUserRejectedError,
   dismissTransactionRejectedToast,
@@ -38,15 +38,20 @@ import { useSubmissionPreview, type SubmissionPreview } from "@/lib/submission-p
 import { createLoadingToast } from "@/lib/loading-toast";
 import { useSpotApiUrl } from "@/lib/hooks/use-spot-api-url";
 import { DEFAULT_SPOT_API_URL } from "@/lib/spot/api";
+import { zeroAddress } from "viem";
+import { getOrderFillEvents } from "@/lib/spot/fill-events";
+import { useRecentOrder } from "@/lib/spot/recent-order";
+import { notifyOrderFilled } from "@/lib/spot/fill-notifications";
+import { useDeveloperMode } from "@/lib/hooks/use-developer-mode";
 
 export function useClient(requestedChainId?: number, enabled = true) {
   const connectedChainId = useDataChainId();
   const chainId = requestedChainId ?? connectedChainId;
   const { partner, chains } = useSpotPartnerChains(enabled);
   const apiUrl = useSpotApiUrl();
-  // The host cache owns one client per partner/chain; failed initialization can retry.
+  const { isDeveloperPlayground } = useDeveloperMode();
   return useQuery({
-    ...spotClientQueryOptions(partner, chainId, false, apiUrl),
+    ...spotClientQueryOptions(partner, chainId, isDeveloperPlayground, apiUrl),
     enabled: enabled && chains.some((chain) => chain.id === chainId),
   });
 }
@@ -64,40 +69,43 @@ export function useOrders(enabled = true) {
 }
 
 /** One observer on the existing form, independent of form-input subscriptions. */
-export function useHistoryNotifications(orders: Order[]) {
+export function useHistoryNotifications(orders?: Order[], { notify = true, refresh = true }: { notify?: boolean; refresh?: boolean } = {}) {
   const { partner } = useSpotPartner();
   const apiUrl = useSpotApiUrl();
-  const { refetch: refetchBalances } = useBalances();
+  const queryClient = useQueryClient();
   const { address } = useConnection();
-  const chainId = useDataChainId();
-  const previous = useRef<{ key: string; orders: Order[] } | undefined>(
+  const previous = useRef<{ key: string; orders: Order[]; startedAt: number } | undefined>(
     undefined,
   );
-  const key = `${apiUrl}:${partner}:${chainId}:${address}`;
+  const key = `${apiUrl}:${partner}:${address}`;
   useEffect(() => {
-    // Establish a baseline when the partner, network, or account changes.
-    if (previous.current?.key === key) {
-      const byKey = new Map(
-        previous.current.orders.map((order) => [order.historyKey, order]),
-      );
-      let fillsChanged = false;
-      for (const order of orders) {
-        const old = byKey.get(order.historyKey);
-        if (!old) continue;
-        if (
-          order.status === OrderStatus.Completed &&
-          old.status !== order.status
-        )
-          toast.success("Order filled");
-        if (order.srcAmountFilled !== old.srcAmountFilled) {
-          fillsChanged = true;
+    if (!orders) return;
+    // Include locally submitted snapshots even before the first history result;
+    // they may have filled before indexing caught up.
+    const submitted = useRecentOrder.getState().submitted.filter(order => order.maker.toLowerCase() === address?.toLowerCase()
+      && (order.apiUrl ?? DEFAULT_SPOT_API_URL) === apiUrl);
+    const baseline = previous.current?.key === key ? previous.current : undefined;
+    const submittedKeys = new Set(submitted.map(order => `${order.chainId}:${order.historyKey}`));
+    const candidates = baseline ? orders : orders.filter(order => submittedKeys.has(`${order.chainId}:${order.historyKey}`));
+    if (baseline || submitted.length) {
+      const changed = new Map<number, { tokens: string[]; events: string[]; hashes: string[] }>();
+      for (const { order, completed, fillChanged, hashes } of getOrderFillEvents([...submitted, ...(baseline?.orders ?? [])], candidates, baseline?.startedAt ?? Date.now())) {
+        if (notify && completed) notifyOrderFilled(order, apiUrl);
+        if (fillChanged) {
+          const group = changed.get(order.chainId) ?? { tokens: [], events: [], hashes: [] };
+          group.tokens.push(order.srcTokenAddress, order.dstTokenAddress);
+          group.events.push(`${order.id}:${order.srcAmountFilled}:${order.dstAmountFilled}`);
+          group.hashes.push(...hashes);
+          changed.set(order.chainId, group);
         }
       }
       // One poll can update several orders; refresh the shared balance query once.
-      if (fillsChanged) void refetchBalances().catch(() => undefined);
+      if (refresh && address) for (const [network, group] of changed) {
+        void refreshBalancesAfterFill(queryClient, network, address, group.tokens, [], group.events.sort().join(","), group.hashes);
+      }
     }
-    previous.current = { key, orders };
-  }, [orders, refetchBalances, key]);
+    previous.current = { key, orders, startedAt: baseline?.startedAt ?? Date.now() };
+  }, [orders, queryClient, address, key, apiUrl, notify, refresh]);
 }
 
 interface CancellationInput {
@@ -189,9 +197,9 @@ export function useCancelOrder(order?: HistoryOrder, partnerOverride?: Partners,
       const loadingToast = context?.loadingToast ?? createLoadingToast(result.toastId);
       loadingToast.show(details.title, { description: notification.description });
       const refresh = watchCancelledOrder(queryClient, result);
-      void queryClient.invalidateQueries({
-        queryKey: ["balances", result.chainId, result.account.toLowerCase()],
-      }).catch(() => { /* A balance refresh cannot undo a confirmed cancellation. */ });
+      void refreshTokenBalances(queryClient, result.chainId, result.account, [zeroAddress,
+        _variables.order?.srcTokenAddress, _variables.order?.dstTokenAddress,
+      ]).catch(() => { /* A balance refresh cannot undo a confirmed cancellation. */ });
       const status = await refresh.finished;
       if (status === OrderStatus.Cancelled) {
         toast.success("Order cancelled", notification);

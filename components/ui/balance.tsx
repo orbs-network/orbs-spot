@@ -10,7 +10,7 @@ export const Balance = ({
     currency?: Currency;
     onAmountChange?: (amount: string) => void;
   }) => {
-    const { formatted, spendable, maxDisabled, maxHint, isLoading, isUnavailable } = useSpendableBalance(currency);
+    const { formatted, spendable, maxDisabled, maxHint, isLoading, isUnavailable } = useSpendableBalance(currency, Boolean(onAmountChange));
     const label = isUnavailable ? "Balance unavailable" : `Balance: ${formatted}`;
 
     if (!onAmountChange) {

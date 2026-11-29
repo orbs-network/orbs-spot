@@ -13,12 +13,13 @@ import { type ReactElement, useCallback, useEffect, useId, useMemo, useRef, useS
 import { toast } from "sonner";
 import { createLoadingToast } from "@/lib/loading-toast";
 import { useConnection, usePublicClient, useWalletClient } from "wagmi";
-import { erc20Abi, maxUint256 } from "viem";
+import { erc20Abi, maxUint256, zeroAddress } from "viem";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useActionHandlers } from "@/lib/hooks/use-action-handlers";
-import { useBalance, useBalances } from "@/lib/hooks/use-balances";
+import { useBalance } from "@/lib/hooks/use-balances";
+import { refreshBalancesAfterFill, refreshTokenBalances } from "@/lib/balance-client";
 import { useDataChainId } from "@/lib/hooks/use-data-chain-id";
 import { useDerivedSwap } from "@/lib/hooks/use-derived-swap";
 import { useSettings } from "@/lib/hooks/use-settings";
@@ -151,7 +152,6 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
   const { requestData } = useQuoteInspectionData();
   const queryClient = useQueryClient();
   const { setInputAmount } = useActionHandlers();
-  const { refetch: refetchBalances } = useBalances();
   const { mutateAsync: signTypedData } = useSignTypedDataPayload();
   const { mutateAsync: wrapNativeToken } = useWrapNativeToken();
   const { mutateAsync: approveToken } = useApproveToken();
@@ -375,7 +375,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
             const { receipt } = await wrapNativeToken({ amount: amount.toString() });
             if (receipt.status !== "success") throw new Error("Native token wrapping reverted");
             wrappedCreditRef.current = { key: wrapKey, amount: getWrappedAmount() + amount };
-            void refetchBalances().catch(() => undefined);
+            void refreshTokenBalances(queryClient, chainId, account, [zeroAddress, getWrappedNativeCurrency(chainId)?.address]).catch(() => undefined);
             await assertContext();
           }
           if (approvalRequired) advanceToStep("approve");
@@ -459,7 +459,12 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
           advanceToStep("success");
           stopSession();
           toast.success("Swap completed", { id: actionToastId, duration: 3_000, description: "The Spot order filled successfully.", position: "bottom-right" });
-          void refetchBalances().catch(() => undefined);
+          void refreshBalancesAfterFill(queryClient, chainId, account,
+            [completed.srcTokenAddress, completed.dstTokenAddress],
+            [inputCurrency?.address, outputCurrency?.address, zeroAddress,
+              ...(inputIsNative ? [getWrappedNativeCurrency(chainId)?.address] : [])],
+            `${completed.id}:${completed.srcAmountFilled}:${completed.dstAmountFilled}`,
+            completed.fills.map(fill => fill.txHash));
           return;
         }
         toast.dismiss(actionToastId);

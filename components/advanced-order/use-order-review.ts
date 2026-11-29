@@ -5,15 +5,9 @@ import { useOrderForm, usePriceDisplay } from "./use-order-form";
 import { useOrderSubmitFlowStore } from "@/lib/hooks/store";
 import { toAmountUI } from "@/lib/spot/token-utils";
 import BN from "bignumber.js";
+import { createContext, useContext } from "react";
 
-/** Adapt the shared SDK calculation to the existing review labels. */
-export function useOrderReview() {
-  const currentForm = useOrderForm();
-  const tokens = usePriceDisplay();
-  const execution = useOrderSubmitFlowStore((state) => state.execution);
-  const form = execution.form ?? currentForm;
-  const inputToken = execution.inputToken ?? tokens.inputToken;
-  const outputToken = execution.outputToken ?? tokens.outputToken;
+function buildOrderReview(form: ReturnType<typeof useOrderForm>, inputToken: ReturnType<typeof usePriceDisplay>["inputToken"], outputToken: ReturnType<typeof usePriceDisplay>["outputToken"]) {
   const triggerPriceUI = toAmountUI(form.values.triggerPrice, outputToken?.decimals ?? 18);
   const limitPriceUI = toAmountUI(form.values.limitPrice, outputToken?.decimals ?? 18);
   // Review rates always use the original output token, even when the form is inverted.
@@ -45,4 +39,16 @@ export function useOrderReview() {
     tradeInterval: form.schedule.fillDelayMillis,
     durationMillis: form.schedule.durationMillis,
   };
+}
+
+export const OrderReviewSnapshotContext = createContext<ReturnType<typeof buildOrderReview> | null>(null);
+
+/** Adapt the shared SDK calculation to the existing review labels. */
+export function useOrderReview() {
+  const currentForm = useOrderForm();
+  const tokens = usePriceDisplay();
+  const execution = useOrderSubmitFlowStore((state) => state.execution);
+  const snapshot = useContext(OrderReviewSnapshotContext);
+  return snapshot ?? buildOrderReview(execution.form ?? currentForm,
+    execution.inputToken ?? tokens.inputToken, execution.outputToken ?? tokens.outputToken);
 }

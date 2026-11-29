@@ -4,7 +4,7 @@ import { erc20Abi, getAddress, isAddress } from "viem";
 import { useConnection, useReadContracts } from "wagmi";
 import { useBalances } from "./use-balances";
 import type { Currency } from "../types";
-import { MAX_DEFAULT_TOKENS } from "../token-list";
+import { MAX_DEFAULT_TOKENS, prioritizeSelectorTokens } from "../token-list";
 import { useCurrenciesQuery } from "./use-currencies-query";
 import { useDataChainId } from "./use-data-chain-id";
 
@@ -97,10 +97,9 @@ export const useCurrencies = (query?: string) => {
   const { balances, currencies, isError, isLoading, refetch } =
     useAllCurrencies();
   const internalCurrencies = useMemo(() => {
-    if (search) return filterCurrencies(currencies, [search]);
-    // Saved imports stay easy to find; search still covers every saved token.
-    return [...currencies.filter(currency => currency.imported), ...currencies.filter(currency => !currency.imported)];
-  }, [currencies, search]);
+    const prioritized = prioritizeSelectorTokens(currencies, balances);
+    return search ? filterCurrencies(prioritized, [search]) : prioritized;
+  }, [balances, currencies, search]);
 
   const allowExternal =
     search && !isLoading && !internalCurrencies?.length && isAddress(search);

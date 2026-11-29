@@ -1,6 +1,8 @@
 "use client";
 
-import { useBalances } from "@/lib/hooks/use-balances";
+import { refreshTokenBalances } from "@/lib/balance-client";
+import { getWrappedNativeCurrency } from "@/lib/utils";
+import { useQueryClient } from "@tanstack/react-query";
 import { useDerivedSwap } from "@/lib/hooks/use-derived-swap";
 import { Currency } from "@/lib/types";
 import { useGetTransactionReceipt } from "@/lib/hooks/use-get-transaction-receipt";
@@ -11,7 +13,7 @@ import { useWrapNativeToken } from "@/lib/hooks/use-wrap";
 import { QuoteError, type Token } from "@orbs-network/spot-ui";
 import type { SpotWalletPort } from "@/lib/spot/execution";
 import { useMemo } from "react";
-import { type Abi } from "viem";
+import { type Abi, zeroAddress } from "viem";
 import { useWalletClient } from "wagmi";
 export function useSpotToken(currency?: Currency) {
   return useMemo((): Token | undefined => {
@@ -61,7 +63,7 @@ export function useWalletInteractions() {
   const getTokenAllowance = useGetTokenAllowance();
   const { mutateAsync: wrapNativeToken } = useWrapNativeToken();
 
-  const { refetch: refetchBalances } = useBalances();
+  const queryClient = useQueryClient();
 
   return useMemo(
     (): SpotWalletPort => ({
@@ -84,7 +86,11 @@ export function useWalletInteractions() {
       },
       wrapNativeToken: async (amount, onSubmitted) => {
         const { hash } = await wrapNativeToken({ amount, onSubmitted });
-        void refetchBalances().catch(() => undefined);
+        if (walletClient?.chain?.id && walletClient.account?.address) {
+          const chainId = walletClient.chain.id;
+          void refreshTokenBalances(queryClient, chainId, walletClient.account.address,
+            [zeroAddress, getWrappedNativeCurrency(chainId)?.address]).catch(() => undefined);
+        }
         return hash;
       },
       approveToken: async (request, onSubmitted) => {
@@ -122,7 +128,7 @@ export function useWalletInteractions() {
       waitForTransactionReceipt,
       walletClient,
       wrapNativeToken,
-      refetchBalances,
+      queryClient,
     ],
   );
 }

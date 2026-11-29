@@ -4,7 +4,6 @@ import { useMemo } from "react";
 import { DEFAULT_CHAIN_ID } from "../consts";
 import { getCurrencies } from "../get-currencies";
 import type { Currency } from "../types";
-import { MAX_DEFAULT_TOKENS } from "../token-list";
 import { dedupeCurrenciesByAddress } from "../utils";
 import { useUserStore } from "./store";
 import { useDataChainId } from "./use-data-chain-id";
@@ -14,7 +13,7 @@ const EMPTY_CURRENCIES: Currency[] = [];
 
 export function currenciesQueryOptions(chainId: number) {
   return queryOptions({
-    queryKey: ["currencies", chainId, MAX_DEFAULT_TOKENS],
+    queryKey: ["currencies", chainId, "catalog"],
     queryFn: ({ signal }) => getCurrencies(chainId, signal),
     staleTime: CURRENCIES_STALE_TIME,
     gcTime: 30 * 60_000,

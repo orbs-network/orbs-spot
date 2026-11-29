@@ -173,10 +173,12 @@ function OrderSubmissionActions({
   execution,
   onClose,
   onViewOrder,
+  onSubmitted,
 }: {
   execution: OrderExecution;
   onClose: () => void;
   onViewOrder: () => void;
+  onSubmitted: () => void;
 }) {
   const [accepted, setAccepted] = useState(true);
   const t = useTranslations();
@@ -222,7 +224,7 @@ function OrderSubmissionActions({
         <span className="text-sm font-medium text-muted-foreground">Accept{" "}<a href={DISCLAIMER_URL} target="_blank" rel="noopener noreferrer" className="border-b border-muted-foreground/60 transition-colors hover:text-foreground">Disclaimer</a></span>
         <Switch checked={accepted} onCheckedChange={setAccepted} disabled={preparing} aria-label="Accept order disclaimer" />
       </div>
-      <Button type="button" data-submit-button className="h-12 w-full rounded-[14px] text-base" disabled={!accepted || submitDisabled} isLoading={preparing} aria-busy={preparing} onClick={() => submitOrder()}>Submit</Button>
+      <Button type="button" data-submit-button className="h-12 w-full rounded-[14px] text-base" disabled={!accepted || submitDisabled} isLoading={preparing} aria-busy={preparing} onClick={() => submitOrder(onSubmitted)}>Submit</Button>
       {preparing && <span role="status" className="sr-only">Checking token allowance…</span>}
       {walletBusy && !preparing && <p role="status" className="text-xs text-muted-foreground">Confirm the pending wallet request to submit this order.</p>}
     </>}
@@ -233,10 +235,12 @@ export function SubmitOrderPanel({
   execution,
   onClose,
   onViewOrder,
+  onSubmitted,
 }: {
   execution: OrderExecution;
   onClose: () => void;
   onViewOrder: () => void;
+  onSubmitted: () => void;
 }) {
   const { view } = execution;
   const showDetails = view === "review" || view === "preparing";
@@ -244,6 +248,6 @@ export function SubmitOrderPanel({
     {(showDetails || view === "progress") && <OrderAmountSummary />}
     {showDetails && <MarketOrderNotice />}
     {showDetails && <OrderReviewDetails />}
-    <OrderSubmissionActions execution={execution} onClose={onClose} onViewOrder={onViewOrder} />
+    <OrderSubmissionActions execution={execution} onClose={onClose} onViewOrder={onViewOrder} onSubmitted={onSubmitted} />
   </>;
 }

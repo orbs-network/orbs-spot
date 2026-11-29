@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "check:public-rpcs": "node scripts/check-public-rpcs.cjs",
+    "test:balance-refresh": "node --test scripts/test-balance-refresh.cjs",
+    "test:rpc-order": "node --test scripts/test-rpc-balances.cjs scripts/test-order-fill-events.cjs scripts/test-token-search.cjs scripts/test-bi-analytics.cjs scripts/test-order-submission-timing.cjs"
   },
   "dependencies": {
     "@base-org/account": "~2.4.0",

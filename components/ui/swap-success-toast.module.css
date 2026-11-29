@@ -4,7 +4,7 @@
   --toast-description-color: var(--muted-foreground);
   display: block;
   padding: 14px;
-  border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
   border-radius: 18px;
   background: var(--popover);
   color: var(--foreground);
@@ -74,7 +74,7 @@
 .assets { display: grid; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--primary) 3%, var(--card)); }
 .asset { display: grid; grid-template-columns: 24px minmax(40px, 1fr) minmax(0, 2.3fr); align-items: center; gap: 8px; min-width: 0; }
 .label { color: var(--muted-foreground); font-size: 12px; line-height: 1.4; }
-.amount { min-width: 0; color: var(--foreground); font-size: 14px; font-weight: 500; line-height: 1.5; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.amount { min-width: 0; color: var(--foreground); font-size: 15px; font-weight: 500; line-height: 1.5; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .symbol { font-size: 12px; font-weight: 500; }
 .message { min-width: 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .transactions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--border); }
@@ -85,5 +85,5 @@
 @media (max-width: 380px) {
   .assets { padding: 10px; }
   .asset { gap: 6px; grid-template-columns: 24px minmax(36px, 1fr) minmax(0, 2.3fr); }
-  .amount { font-size: 13px; }
+  .amount { font-size: 14px; }
 }

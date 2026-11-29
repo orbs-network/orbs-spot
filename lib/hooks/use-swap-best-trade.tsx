@@ -1,7 +1,8 @@
 import { OrderSettlementError } from "../swap/settlement";
 import { OrderStatus, type Order, type Partners } from "@orbs-network/spot-ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { erc20Abi, maxUint256 } from "viem";
+import { erc20Abi, maxUint256, zeroAddress } from "viem";
+import { refreshBalancesAfterFill, refreshTokenBalances } from "@/lib/balance-client";
 import { useSignTypedDataPayload } from "./use-sign-typed-data";
 import { useApproveToken } from "./use-token-approval";
 import { useGetTokenAllowance } from "./use-token-allowance";
@@ -59,7 +60,7 @@ function completeSwap(attempt: SwapAttempt, order: Order) {
   useSwapActivity.getState().settle(attempt.chainId, order.id, "confirmed", order, attempt.apiUrl);
   const txHash = getFillTransactionHash(order);
   const review = attempt.progress.review;
-  trackFunnel({ name: "submission_succeeded", product: "swap" });
+  trackFunnel({ name: "order_filled", product: "swap" });
   publishAttempt(attempt, { status: SwapStatus.SUCCESS, order, txHash,
     review: review ? { ...review, outputAmount: toAmountUI(order.dstAmountFilled, attempt.outputCurrency.decimals) } : review });
   attempt.toasts.onSwapSuccess(txHash, order);
@@ -171,9 +172,13 @@ export const useSwapBestTrade = () => {
         },
         onWrapped: () => {
           updateStore({ confirmedWrappedInputAddress: inputToken });
+          void refreshTokenBalances(queryClient, chainId, account, [zeroAddress, inputToken]).catch(() => undefined);
           toasts.onWrapSuccess();
         },
-        onApproved: () => toasts.onApproveSuccess(),
+        onApproved: () => {
+          void refreshTokenBalances(queryClient, chainId, account, [zeroAddress]).catch(() => undefined);
+          toasts.onApproveSuccess();
+        },
         onSubmitting: () => {
           useSwapStore.getState().resumeQuotesFor(attempt.id);
           toasts.onSwapConfirming();
@@ -181,6 +186,7 @@ export const useSwapBestTrade = () => {
           if (swapSubmissions.isCurrent(attempt.id)) attempt.onSubmissionStarted?.();
         },
         onSubmitted: (order: Order) => {
+          trackFunnel({ name: "submission_succeeded", product: "swap" });
           swapSubmissions.track(attempt.id, chainId, order.id, apiUrl);
           useSwapActivity.getState().add({ kind: "spot", orderId: order.id, order, account, chainId, inputAmount,
             inputToken: { address: inputCurrency.address, symbol: inputCurrency.symbol, decimals: inputCurrency.decimals, logoUrl: inputCurrency.logoUrl },
@@ -202,6 +208,7 @@ export const useSwapBestTrade = () => {
       const confirmedWrappedInputAddress = attempt.progress.confirmedWrappedInputAddress;
       if (error instanceof QuoteUpdatedError) {
         trackFunnel({ name: "price_update_shown", product: "swap" });
+        trackFunnel({ name: "submission_failed", product: "swap" });
         const wrappedSymbol = getWrappedNativeCurrency(attempt.chainId)?.symbol ?? "the wrapped token";
         toasts.onSwapFailed(confirmedWrappedInputAddress
           ? new Error(`Quote changed after wrapping. Your input is now ${wrappedSymbol}. Select ${wrappedSymbol} for your next swap.`)
@@ -219,6 +226,11 @@ export const useSwapBestTrade = () => {
         return;
       }
       const accepted = attempt.progress.orderId;
+      const unconfirmed = error instanceof SwapSubmissionUncertainError ||
+        (error instanceof OrderSettlementError && (error.reason === "unconfirmed" || error.reason === "aborted")) ||
+        Boolean(accepted && !(error instanceof OrderSettlementError));
+      trackFunnel({ name: accepted ? unconfirmed ? "settlement_unconfirmed" : "settlement_failed"
+        : unconfirmed ? "submission_unconfirmed" : "submission_failed", product: "swap" });
       if (error instanceof OrderSettlementError && error.reason !== "aborted" && accepted &&
           accepted.toLowerCase() === error.orderId.toLowerCase()) {
         useSwapActivity.getState().settle(attempt.chainId, accepted, error.reason, settledOrder, attempt.apiUrl);
@@ -230,7 +242,6 @@ export const useSwapBestTrade = () => {
         toasts.onTransactionRejected();
         updateStore({ status: undefined });
       } else {
-        trackFunnel({ name: "submission_failed", product: "swap" });
         const recoverWrapped = confirmedWrappedInputAddress && !accepted && !(error instanceof SwapSubmissionUncertainError);
         const wrappedSymbol = getWrappedNativeCurrency(attempt.chainId)?.symbol ?? "the wrapped token";
         const failureMessage = recoverWrapped
@@ -243,12 +254,28 @@ export const useSwapBestTrade = () => {
         toasts.onSwapFailed(error instanceof OrderSettlementError ? error : new Error(failureMessage), settledOrder);
       }
     },
-    onSettled: (_result, _error, attempt) => {
+    onSettled: (result, _error, attempt) => {
       publishAttempt(attempt, { isAwaitingWallet: false });
       attempt.releaseWalletLock();
       useSwapStore.getState().resumeQuotesFor(attempt.id);
       swapSubmissions.finish(attempt.id);
       void invalidateOrderQueries(queryClient, attempt);
+      if (attempt.progress.orderId || attempt.progress.wrapTxHash || attempt.progress.approvalTxHash) {
+        const order = result?.order ?? (attempt.progress.status === SwapStatus.SUCCESS ? attempt.progress.order : undefined);
+        const extra = [attempt.inputCurrency.address, attempt.outputCurrency.address,
+          ...(attempt.progress.wrapTxHash || attempt.progress.approvalTxHash ? [zeroAddress] : []),
+          ...(isNativeAddress(attempt.inputCurrency.address) ? [getWrappedNativeCurrency(attempt.chainId)?.address] : []),
+        ];
+        if (order?.status === OrderStatus.Completed) {
+          void refreshBalancesAfterFill(queryClient, attempt.chainId, attempt.account,
+            [order.srcTokenAddress, order.dstTokenAddress], extra,
+            `${order.id}:${order.srcAmountFilled}:${order.dstAmountFilled}`,
+            order.fills.map(fill => fill.txHash));
+        } else {
+          void refreshTokenBalances(queryClient, attempt.chainId, attempt.account,
+            [...extra, attempt.progress.order?.srcTokenAddress, attempt.progress.order?.dstTokenAddress]).catch(() => undefined);
+        }
+      }
     },
   });
 

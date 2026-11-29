@@ -21,7 +21,7 @@ import { PlusIcon } from "lucide-react";
 import { Button } from "./ui/button";
 import { Virtuoso } from "react-virtuoso";
 import type { Currency } from "@/lib/types";
-import { formatBalanceAmount } from "@/lib/token-display";
+import { formatBalanceAmount, formatDisplayAmount } from "@/lib/token-display";
 import BN from "bignumber.js";
 import { useConnection } from "wagmi";
 import {
@@ -37,6 +37,7 @@ import { CurrencyLogo } from "./ui/currency-logo";
 import { EmptyState } from "./ui/empty-state";
 import { useUserStore } from "@/lib/hooks/store";
 import { DEFAULT_CHAIN_ID } from "@/lib/consts";
+import { useUsd } from "@/lib/hooks/use-usd";
 
 type Props = {
   onCurrencyChange: (currency: Currency) => void;
@@ -316,10 +317,19 @@ const CurrencyItem = memo(function CurrencyItem({
             </p>
           </div>
         </div>
-        {hasBalance && (
-          <p className="text-base font-semibold">{displayBalance}</p>
-        )}
+        {hasBalance && <TokenBalance currency={currency} amount={balance} displayBalance={displayBalance} />}
       </button>
     </DialogClose>
   );
 });
+
+/** Mounted only for a positive balance, so empty token rows never request prices. */
+function TokenBalance({ currency, amount, displayBalance }: { currency: Currency; amount: string; displayBalance: string }) {
+  const { value, isLoading } = useUsd(currency, amount);
+  const formatted = formatDisplayAmount(value, { decimalScale: 2, prefix: "$" });
+  return <div className="flex shrink-0 flex-col items-end text-right tabular-nums">
+    <p className="text-base font-semibold">{displayBalance}</p>
+    {isLoading ? <Skeleton aria-label="Loading USD value" className="h-4 w-12" />
+      : <p className="text-sm text-muted-foreground" aria-label={formatted ? `USD value ${formatted}` : "USD value unavailable"}>{formatted || "—"}</p>}
+  </div>;
+}

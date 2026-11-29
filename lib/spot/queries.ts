@@ -11,15 +11,15 @@ export type OrderQueryScope = { partner: Partner; chainId: number; account: stri
 export const spotKeys = {
   cancellation: (partner: Partner, chainId?: number, account?: string, historyKey?: string, apiUrl = DEFAULT_SPOT_API_URL) =>
     ["spot-cancellation", partner, chainId, account?.toLowerCase(), historyKey, apiUrl] as const,
-  client: (partner: Partner, chainId: number, apiUrl = DEFAULT_SPOT_API_URL) => ["spot-client", partner, chainId, apiUrl] as const,
+  client: (partner: Partner, chainId: number, apiUrl = DEFAULT_SPOT_API_URL, disableAnalytics = false) => ["spot-client", partner, chainId, apiUrl, disableAnalytics] as const,
   orders: (partner: Partner, chainId: number | "all", account?: string, apiUrl = DEFAULT_SPOT_API_URL) =>
     ["spot-orders", partner, chainId, account?.toLowerCase(), apiUrl] as const,
 };
 
-/** Execution clients are shared per partner, chain, and selected service. */
+/** Execution clients are shared only when their service and analytics policy match. */
 export function spotClientQueryOptions(partner: Partner, chainId: number, disableAnalytics = false, apiUrl = DEFAULT_SPOT_API_URL) {
   return queryOptions({
-    queryKey: spotKeys.client(partner, chainId, apiUrl),
+    queryKey: spotKeys.client(partner, chainId, apiUrl, disableAnalytics),
     queryFn: () => createClient(partner, chainId, { disableAnalytics, apiUrl }),
     staleTime: Infinity,
     gcTime: Infinity,
@@ -71,10 +71,9 @@ export function shareOrders(previous: unknown, next: unknown): HistoryOrder[] {
 /** Refresh the scope captured by the write, even if the wallet has since changed. */
 export function invalidateOrderQueries(
   queryClient: QueryClient,
-  { partner, chainId, account, apiUrl }: OrderQueryScope,
+  { partner, account, apiUrl }: OrderQueryScope,
 ) {
   return Promise.allSettled([
     queryClient.invalidateQueries({ queryKey: spotKeys.orders(partner, "all", account, apiUrl) }),
-    queryClient.invalidateQueries({ queryKey: ["balances", chainId, account.toLowerCase()] }),
   ]);
 }

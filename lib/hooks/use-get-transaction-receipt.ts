@@ -15,14 +15,23 @@ export function transactionReceiptQueryOptions(
       // The host endpoint waits for two confirmations. A transaction hash alone
       // only means the wallet broadcast it; the receipt determines success.
       const deadline = Date.now() + 180_000;
+      let rateLimitRetries = 0;
       while (Date.now() < deadline) {
         signal.throwIfAborted();
         const result = await fetch(`/api/transaction-receipt?${params.toString()}`, { signal });
-        if (result.status === 202) {
+        if (result.status === 202 || (result.status === 429 && rateLimitRetries < 2)) {
+          const retryAfter = result.status === 429 ? result.headers.get("Retry-After") : null;
+          const seconds = retryAfter ? Number(retryAfter) : 0;
+          const date = retryAfter ? Date.parse(retryAfter) : NaN;
+          const requestedDelay = Number.isFinite(seconds) ? seconds * 1_000 : Number.isFinite(date) ? Math.max(0, date - Date.now()) : 0;
+          if (requestedDelay > 30_000 || Date.now() + requestedDelay >= deadline) throw new Error("Transaction confirmation is rate limited. Please check the explorer.");
+          if (result.status === 429) rateLimitRetries++;
+          else rateLimitRetries = 0;
+          const delay = result.status === 429 ? Math.max(2_000 * 2 ** (rateLimitRetries - 1), requestedDelay) + Math.random() * 500 : 2_000;
           await new Promise<void>((resolve, reject) => {
             signal.throwIfAborted();
             const abort = () => { clearTimeout(timer); reject(signal.reason); };
-            const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, 2_000);
+            const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, delay);
             signal.addEventListener("abort", abort, { once: true });
           });
           continue;

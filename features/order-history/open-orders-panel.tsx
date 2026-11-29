@@ -8,10 +8,11 @@ import { useOpenOrders } from "./use-open-orders";
 import styles from "./open-orders-panel.module.css";
 
 export function OpenOrdersPanel() {
-  const { count, isConnected, address } = useOpenOrders();
+  const { count, isConnected, address, isLoading, isError, dataUpdatedAt } = useOpenOrders();
   const { selectedTab } = useSelectedFormTab();
 
-  if (selectedTab.value === FormTab.SWAP || !isConnected || !address || count === 0) return null;
+  if (selectedTab.value === FormTab.SWAP || !isConnected || !address) return null;
+  const label = isLoading ? "Loading orders…" : isError && !dataUpdatedAt ? "Orders unavailable" : `${count} open ${count === 1 ? "order" : "orders"}`;
 
   return (
     <AppLink
@@ -20,7 +21,7 @@ export function OpenOrdersPanel() {
       className={styles.summary}
     >
       <Clock3Icon aria-hidden="true" className={styles.icon} />
-      <span role="status" aria-atomic="true">{count} open {count === 1 ? "order" : "orders"}</span>
+      <span role="status" aria-atomic="true">{label}</span>
       <ArrowRightIcon aria-hidden="true" className={styles.arrow} />
     </AppLink>
   );

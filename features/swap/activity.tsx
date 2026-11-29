@@ -14,6 +14,8 @@ import { OrderSettlementError, watchOrder } from "@/lib/swap/settlement";
 import { spotClientQueryOptions } from "@/lib/spot/queries";
 import { getActiveSpotPartner } from "@/lib/partners/spot";
 import { DEFAULT_SPOT_API_URL } from "@/lib/spot/api";
+import { refreshBalancesAfterFill, refreshTokenBalances } from "@/lib/balance-client";
+import { zeroAddress } from "viem";
 
 const supportedChains = new Set<number>(SUPPORTED_CHAINS.map(chain => chain.id));
 const legacyReceiptTimeoutMillis = 24 * 60 * 60 * 1_000;
@@ -98,7 +100,22 @@ export function PendingSwapMonitor() {
         && getSwapActivityId(item) === identity && getSwapActivityApiUrl(item) === getSwapActivityApiUrl(result)
         && item.status === "pending")) {
         activity.settle(result.chainId, identity, result.status, result.kind === "spot" ? result.order : undefined, getSwapActivityApiUrl(result));
-        void queryClient.invalidateQueries({ queryKey: ["balances", result.chainId, result.account.toLowerCase()] });
+        const input = result.inputToken?.address ?? (result.kind === "spot" ? result.order.srcTokenAddress : undefined);
+        const output = result.outputToken?.address ?? (result.kind === "spot" ? result.order.dstTokenAddress : undefined);
+        if (input && output) {
+          const pair = result.kind === "spot" ? [result.order.srcTokenAddress, result.order.dstTokenAddress] : [input, output];
+          const extra = [input, output, zeroAddress];
+          if (result.status === "confirmed") {
+            const eventId = result.kind === "spot" ? `${result.order.id}:${result.order.srcAmountFilled}:${result.order.dstAmountFilled}` : result.hash;
+            const hashes = result.kind === "spot" ? result.order.fills.map(fill => fill.txHash) : [result.hash];
+            void refreshBalancesAfterFill(queryClient, result.chainId, result.account, pair, extra, eventId, hashes);
+          } else {
+            void refreshTokenBalances(queryClient, result.chainId, result.account, [...pair, ...extra]).catch(() => undefined);
+          }
+        } else {
+          // Older stored activity may not contain token addresses.
+          void queryClient.invalidateQueries({ queryKey: ["balances", result.chainId, result.account.toLowerCase()] });
+        }
         void queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === "spot-orders"
           && query.queryKey[3] === result.account.toLowerCase()
           && query.queryKey[4] === getSwapActivityApiUrl(result) });

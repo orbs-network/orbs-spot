@@ -58,7 +58,7 @@ function SwapSuccessDetails({ input, output, message, chainId, transactions = []
 export function showSwapSuccessToast({ id, ...details }: SwapSuccessToastOptions): string | number {
   return toast.success("Swap completed", {
     id,
-    duration: 20_000,
+    duration: 30_000,
     closeButton: true,
     icon: <CheckIcon aria-hidden="true" className="size-4" strokeWidth={2} />,
     description: <SwapSuccessDetails {...details} />,
