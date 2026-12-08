@@ -2,7 +2,7 @@ import { isDeveloperPlaygroundPath } from "./developer-routes";
 
 /** Host events contain no wallet addresses, token amounts, or signed data. */
 export type FunnelEvent = {
-  name: "wallet_connect_requested" | "review_opened" | "submit_requested" | "wallet_step_requested" | "price_update_shown" | "submission_succeeded" | "submission_failed" | "submission_unconfirmed" | "order_filled" | "settlement_failed" | "settlement_unconfirmed";
+  name: "wallet_connect_requested" | "review_opened" | "submit_requested" | "wallet_step_requested" | "submission_succeeded" | "submission_failed" | "submission_unconfirmed" | "order_filled" | "settlement_failed" | "settlement_unconfirmed";
   product: "swap" | "advanced";
   step?: "wrap" | "approve" | "sign";
 };

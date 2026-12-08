@@ -56,8 +56,7 @@ Preparation converts that reviewed percentage to basis points in signed `witness
 and preserves the quoted minimum unchanged in `witness.output.limit`.
 
 Pass the wrapped ERC-20 input address for native input, and provide the input token decimals from your token registry. The example fetches the token USD price to validate its minimum swap value. Implement `pauseQuotes` and `resumeQuotes`
-using your quote lifecycle. `reviewChangedQuote` must display the new output and minimum and resolve
-true only when the user accepts them. Pass an `AbortSignal` tied to this attempt.
+using your quote lifecycle. Pass an `AbortSignal` tied to this attempt.
 The flow confirms wrapping/approval, prepares and signs, submits once, and polls for a completed fill.
 
 For **advanced orders**, pass your current form inputs and a quote for the full input amount as `formParams`.
@@ -68,7 +67,7 @@ The flow returns an accepted order. Refresh history to show later fills.
 ## Preserve these contracts
 
 - Use `client.spenderAddress` for approvals. These examples approve max uint256 only when allowance is below the input amount; verify allowance against that input after confirmation. Native input must be wrapped before signing.
-- Preparation can refresh quotes older than 20 seconds. Display and validate `prepared.quote`; ask for review if output or minimum worsens. Sign its minimum unchanged.
+- Immediately before signing, refresh quotes older than 60 seconds for the same fixed input. Sign the selected quote’s minimum unchanged.
 - Sign the returned typed data and submit the exact prepared order with the original hex signature.
 - Submission establishes acceptance. Only `OrderStatus.Completed` establishes completion. IDs are not transaction hashes; explorer links use actual fill hashes.
 - Serialize wallet actions, retain confirmed wraps, and stop stale attempts when wallet or inputs change. Never automatically repeat a submission or execute a fallback after an uncertain response.

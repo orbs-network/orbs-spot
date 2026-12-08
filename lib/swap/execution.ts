@@ -1,7 +1,6 @@
-import { confirmAllowance } from "../spot/allowance.ts";
-import { isQuoteWorse, MAX_QUOTE_AGE_MILLIS, toBestTradeQuote } from "./quote-review.ts";
+import { confirmWalletRead } from "../spot/confirm-wallet-read.ts";
+import { getSwapSigningQuote } from "./quote-review.ts";
 import {
-  isQuoteFresh,
   type Order,
   type OrderSigningRequest,
   type SpotClient,
@@ -26,13 +25,6 @@ export interface SwapIntent {
 
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const positiveInteger = (value: string) => /^\d+$/.test(value) && BigInt(value) > BigInt(0);
-
-export class QuoteUpdatedError extends Error {
-  constructor(public previous: BestTradeQuote, public next: BestTradeQuote) {
-    super("Quote changed. Review the new price before continuing.");
-    this.name = "QuoteUpdatedError";
-  }
-}
 
 /** POST failures cannot be handled as safe wallet cancellations, even if their cause was rejected. */
 export class SwapSubmissionUncertainError extends Error {
@@ -59,13 +51,6 @@ function assertSwapQuoteIdentity(quote: BestTradeQuote, intent: SwapIntent): voi
   }
 }
 
-export function assertSwapQuote(quote: BestTradeQuote, intent: SwapIntent, now = Date.now()): void {
-  assertSwapQuoteIdentity(quote, intent);
-  if (!isQuoteFresh(quote.originalQuote, MAX_QUOTE_AGE_MILLIS, now)) {
-    throw new Error("Quote expired. Request a new quote before signing.");
-  }
-}
-
 export type SwapExecutionStep = "WRAP" | "APPROVE" | "SWAP";
 
 export interface SwapExecution {
@@ -82,8 +67,7 @@ export interface SwapExecution {
   validateQuote?(quote: BestTradeQuote): void;
   wrap(amount: string): Promise<unknown>;
   approve(): Promise<unknown>;
-  refreshQuote(): Promise<BestTradeQuote | undefined>;
-  sign(request: OrderSigningRequest): Promise<`0x${string}`>;
+  sign(request: OrderSigningRequest, quote: BestTradeQuote): Promise<`0x${string}`>;
   onPlan(steps: SwapExecutionStep[]): void;
   onStep(step: SwapExecutionStep, index: number): void;
   onWrapped(): void;
@@ -107,7 +91,7 @@ interface SwapExecutorOptions {
 /** Retain confirmed wraps after rejection; serialize wallet steps through signing. */
 export function createSwapExecutor({
   settle = waitForOrder,
-  allowanceRetryDelayMillis = 500,
+  allowanceRetryDelayMillis = 1_000,
 }: SwapExecutorOptions = {}) {
   let wrappedKey: string | undefined;
   async function execute(source: SwapExecution): Promise<{ order: Order }> {
@@ -118,7 +102,6 @@ export function createSwapExecutor({
     let submitted = false;
     try {
       const reviewedQuote = structuredClone(input.quote);
-      let quote = structuredClone(reviewedQuote);
       const key = `${intent.chainId}:${intent.account.toLowerCase()}:${intent.inputToken.toLowerCase()}:${intent.amount}`;
       const checkActive = () => {
         if (signal?.aborted) throw new DOMException("Swap execution aborted", "AbortError");
@@ -130,9 +113,8 @@ export function createSwapExecutor({
       };
       checkActive();
       if (!positiveInteger(intent.amount)) throw new Error("Enter a valid swap amount");
-      const assertIdentity = (candidate: BestTradeQuote, requireFresh = true) => {
-        if (requireFresh) assertSwapQuote(candidate, intent);
-        else assertSwapQuoteIdentity(candidate, intent);
+      const assertIdentity = (candidate: BestTradeQuote) => {
+        assertSwapQuoteIdentity(candidate, intent);
         if (client.chainId !== intent.chainId || candidate.originalQuote.request.partner !== client.partner ||
             (candidate.apiUrl ?? DEFAULT_SPOT_API_URL) !== (client.apiUrl ?? DEFAULT_SPOT_API_URL) ||
             candidate.slippage !== reviewedQuote.slippage) {
@@ -142,27 +124,8 @@ export function createSwapExecutor({
       };
       // A fresh response cannot make a quote reviewed for another signer or
       // form eligible for this attempt.
-      assertIdentity(reviewedQuote, false);
-      const acceptQuote = (candidate: BestTradeQuote) => {
-        assertIdentity(candidate);
-        if (isQuoteWorse(reviewedQuote, candidate)) {
-          throw new QuoteUpdatedError(reviewedQuote, structuredClone(candidate));
-        }
-        quote = structuredClone(candidate);
-      };
-      const freshQuote = async () => {
-        checkActive();
-        if (!isQuoteFresh(quote.originalQuote, MAX_QUOTE_AGE_MILLIS)) {
-          const fresh = await input.refreshQuote();
-          checkActive();
-          if (!fresh) throw new Error("Quote is unavailable. Request a new quote.");
-          acceptQuote(fresh);
-        }
-        assertIdentity(quote);
-      };
+      assertIdentity(reviewedQuote);
       await assertWallet();
-      await freshQuote();
-      checkActive();
       const approved = await input.hasAllowance();
       checkActive();
       const amount = BigInt(intent.amount);
@@ -202,47 +165,34 @@ export function createSwapExecutor({
         await input.approve();
         checkActive();
       }
-      await confirmAllowance(async () => {
+      await confirmWalletRead(async () => {
         await assertWallet();
         const sufficient = await input.hasAllowance();
         checkActive();
         return sufficient;
-      }, { message: "Confirmed allowance is still below the swap amount", delayMillis: allowanceRetryDelayMillis });
+      }, { message: "Confirmed allowance is still below the swap amount", attempts: approved ? 4 : 12, delayMillis: allowanceRetryDelayMillis, signal });
       if (!approved) input.onApproved();
-      const assertSpendBalance = async () => {
-        checkActive();
-        const sufficient = intent.native
+      const assertSpendBalance = () => confirmWalletRead(
+        async () => intent.native
           ? !input.getWrappedBalance || BigInt(await input.getWrappedBalance()) >= amount
-          : !input.hasInputBalance || await input.hasInputBalance(amount.toString());
-        checkActive();
-        if (!sufficient) throw new Error("Insufficient input balance for this swap");
-      };
-      await freshQuote();
+          : !input.hasInputBalance || await input.hasInputBalance(amount.toString()),
+        { message: "Insufficient input balance for this swap", attempts: wrapAmount > BigInt(0) ? 12 : 1, delayMillis: allowanceRetryDelayMillis, signal },
+      );
       await assertSpendBalance();
+      await assertWallet();
+      const signingQuote = await getSwapSigningQuote(client, reviewedQuote, signal);
+      checkActive();
+      assertIdentity(signingQuote);
+      const prepared = await client.prepareSwap({ quote: signingQuote.originalQuote, account: intent.account, signal });
       await assertWallet();
       input.onStep("SWAP", index);
       checkActive();
-      const prepared = await client.prepareSwap({ quote: quote.originalQuote, account: intent.account, signal });
-      checkActive();
-      // Preparation may refresh a quote while configuration or RPC reads are pending.
-      // Retain every reviewed identity and require review before signing a worse price.
-      acceptQuote(toBestTradeQuote(prepared.quote, quote.inToken, client.apiUrl));
+      const signature = await input.sign(prepared.signingRequest, signingQuote);
       await assertSpendBalance();
       await assertWallet();
-      checkActive();
-      const signature = await input.sign(prepared.signingRequest);
-      await assertWallet();
-      if (!isQuoteFresh(quote.originalQuote, MAX_QUOTE_AGE_MILLIS)) {
-        const fresh = await input.refreshQuote();
-        checkActive();
-        if (!fresh) throw new Error("Quote expired. Request a new quote.");
-        assertIdentity(fresh);
-        // Never reuse a signature after replacing its quote, even at a better price.
-        throw new QuoteUpdatedError(reviewedQuote, structuredClone(fresh));
+      if (Date.now() > Number(prepared.order.deadline) * 1000) {
+        throw new Error("The signed order expired. Return to review and sign a new order.");
       }
-      await assertSpendBalance();
-      await assertWallet();
-      assertIdentity(quote);
       checkActive();
       submitted = true;
       // A lost POST response may still have spent these wrapped funds.

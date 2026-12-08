@@ -1,5 +1,5 @@
 import { maxUint256 } from "viem";
-import { confirmAllowance } from "./allowance.ts";
+import { confirmWalletRead } from "./confirm-wallet-read.ts";
 import { isNativeAddress } from "./token-utils.ts";
 import { isUserRejectedError } from "./wallet-errors.ts";
 import {
@@ -167,7 +167,7 @@ export function createOrderExecutor(
           amount: maxUint256.toString(),
         }, (approvalTxHash) => publish({ approvalTxHash }));
         publish({ approvalTxHash: txHash });
-        await confirmAllowance(async () => {
+        await confirmWalletRead(async () => {
           await wallet.assertContext(account, client.chainId);
           return BigInt(await wallet.getAllowance(allowanceRequest)) >= amount;
         }, { message: "Confirmed allowance is still below the order amount" });

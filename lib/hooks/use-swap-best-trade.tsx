@@ -9,7 +9,7 @@ import { useGetTokenAllowance } from "./use-token-allowance";
 import { useWrapNativeToken } from "./use-wrap";
 import { getWrappedNativeCurrency, isNativeAddress, toAmountUI } from "../utils";
 import { useDerivedSwap } from "./use-derived-swap";
-import { createSwapExecutor, QuoteUpdatedError, SwapSubmissionUncertainError } from "@/lib/swap/execution";
+import { createSwapExecutor, SwapSubmissionUncertainError } from "@/lib/swap/execution";
 import { createSwapToasts } from "@/lib/swap/use-swap-toasts";
 import { useBestTradeSwapStore, useSwapStore } from "./store";
 import { SwapStatus, SwapStep, type BestTradeQuote, type Currency } from "../types";
@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "r
 import { useConnection, usePublicClient, useWalletClient } from "wagmi";
 import { isUserRejectedError } from "../tx-rejection";
 import { getFillTransactionHash, resolveSwapSettlementOrder, useSwapActivity } from "@/lib/swap/activity";
-import { spotSwapQuoteQueryOptions, SPOT_SWAP_QUOTE_KEY, MIN_SWAP_VALUE_USD } from "@/lib/swap/quotes";
+import { SPOT_SWAP_QUOTE_KEY, MIN_SWAP_VALUE_USD } from "@/lib/swap/quotes";
 import { spotClientQueryOptions, invalidateOrderQueries } from "@/lib/spot/queries";
 import { useSpotPartner } from "./use-spot-partner";
 import { useDeveloperMode } from "./use-developer-mode";
@@ -149,14 +149,13 @@ export const useSwapBestTrade = () => {
             updateStore({ isAwaitingWallet: false, approvalTxHash });
             toasts.onApproveConfirming(approvalTxHash);
           } }),
-        refreshQuote: () => {
-          const options = spotSwapQuoteQueryOptions(client, account, inputCurrency, outputCurrency, amount, quote.slippage, wrappedToken, "input");
-          const queryFn = options.queryFn;
-          if (typeof queryFn !== "function") throw new Error("Spot quote request is unavailable");
-          return queryClient.fetchQuery({ ...options, staleTime: 0, retry: false,
-            queryFn: context => queryFn({ ...context, signal: AbortSignal.any([signal, context.signal]) }) });
-        },
-        sign: async ({ typedData, signerAddress }) => {
+        sign: async ({ typedData, signerAddress }, signingQuote) => {
+          attempt.quote = signingQuote;
+          const outputAmount = toAmountUI(signingQuote.outAmount, outputCurrency.decimals);
+          const { outputAmountUsd } = getQuoteValuation(signingQuote, inputCurrency.decimals, outputCurrency.decimals, inputPrice, quoteUsd.outputTokenUsdPrice);
+          const review = attempt.progress.review;
+          updateStore({ reviewedQuote: signingQuote, review: review && { ...review, outputAmount, outputAmountUsd } });
+          toasts.onSwapRequest({ outputAmount, outputAmountUsd, minimumOutputAmount: toAmountUI(signingQuote.minAmountOut, outputCurrency.decimals) });
           const signature = await signTypedData({ domain: { ...typedData.domain }, types: typedData.types,
             primaryType: typedData.primaryType, message: { ...typedData.message }, account: signerAddress });
           onWalletSubmitted();
@@ -168,7 +167,6 @@ export const useSwapBestTrade = () => {
           updateStore({ currentStep: SwapStep[step], currentStepIndex, isAwaitingWallet: true });
           if (step === "WRAP") toasts.onWrapRequest();
           else if (step === "APPROVE") toasts.onApproveRequest();
-          else toasts.onSwapRequest();
         },
         onWrapped: () => {
           updateStore({ confirmedWrappedInputAddress: inputToken });
@@ -191,7 +189,7 @@ export const useSwapBestTrade = () => {
           useSwapActivity.getState().add({ kind: "spot", orderId: order.id, order, account, chainId, inputAmount,
             inputToken: { address: inputCurrency.address, symbol: inputCurrency.symbol, decimals: inputCurrency.decimals, logoUrl: inputCurrency.logoUrl },
             outputToken: { address: outputCurrency.address, symbol: outputCurrency.symbol, decimals: outputCurrency.decimals, logoUrl: outputCurrency.logoUrl },
-            outputAmount: toAmountUI(quote.outAmount, outputCurrency.decimals), partner, apiUrl,
+            outputAmount: toAmountUI(attempt.quote.outAmount, outputCurrency.decimals), partner, apiUrl,
             inputSymbol: inputCurrency.symbol, outputSymbol: outputCurrency.symbol, createdAt: Date.now(), status: "pending" });
           updateStore({ orderId: order.id, order, isAwaitingWallet: false });
           void invalidateOrderQueries(queryClient, { partner, chainId, account, apiUrl });
@@ -206,20 +204,6 @@ export const useSwapBestTrade = () => {
       const toasts = attempt.toasts;
       const updateStore = (progress: SwapAttempt["progress"]) => publishAttempt(attempt, progress);
       const confirmedWrappedInputAddress = attempt.progress.confirmedWrappedInputAddress;
-      if (error instanceof QuoteUpdatedError) {
-        trackFunnel({ name: "price_update_shown", product: "swap" });
-        trackFunnel({ name: "submission_failed", product: "swap" });
-        const wrappedSymbol = getWrappedNativeCurrency(attempt.chainId)?.symbol ?? "the wrapped token";
-        toasts.onSwapFailed(confirmedWrappedInputAddress
-          ? new Error(`Quote changed after wrapping. Your input is now ${wrappedSymbol}. Select ${wrappedSymbol} for your next swap.`)
-          : error);
-        updateStore(confirmedWrappedInputAddress
-          ? { status: SwapStatus.FAILED, isAwaitingWallet: false,
-              error: { message: "The quote changed after wrapping. Return to review to use your wrapped tokens with a fresh quote." } }
-          : { status: undefined, currentStep: undefined, isAwaitingWallet: false,
-              quoteUpdate: { previous: error.previous, next: error.next } });
-        return;
-      }
       const settledOrder = resolveSwapSettlementOrder(attempt.progress.order, error);
       if (settledOrder?.status === OrderStatus.Completed) {
         completeSwap(attempt, settledOrder);
@@ -318,7 +302,7 @@ export const useSwapBestTrade = () => {
     trackFunnel({ name: "submit_requested", product: "swap" });
     updateStore({ status: SwapStatus.LOADING, apiUrl, review, currentStep: undefined, steps: undefined,
       totalSteps: undefined, currentStepIndex: 0, txHash: undefined, orderId: undefined, order: undefined,
-      wrapTxHash: undefined, confirmedWrappedInputAddress: undefined, approvalTxHash: undefined, quoteUpdate: undefined, error: undefined });
+      wrapTxHash: undefined, confirmedWrappedInputAddress: undefined, approvalTxHash: undefined, error: undefined });
     swapBestTrade({ account, chainId, partner, apiUrl, quote: structuredClone(quote), inputCurrency: { ...inputCurrency },
       outputCurrency: { ...outputCurrency }, inputAmount, amount, signal: abortController.signal,
       id, toasts, progress: { review }, releaseWalletLock, onSubmissionStarted });

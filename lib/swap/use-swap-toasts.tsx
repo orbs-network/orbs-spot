@@ -44,7 +44,6 @@ export function createSwapToasts({ id, inputSymbol, outputSymbol, inputAmount, o
 }) {
   const input = { token: inputCurrency ? { ...inputCurrency } : { symbol: inputSymbol }, amount: inputAmount };
   const output = { token: outputCurrency ? { ...outputCurrency } : { symbol: outputSymbol }, amount: outputAmount };
-  const swapQuote = outputAmount !== undefined ? { outputAmount, outputAmountUsd } : undefined;
   const outputDecimals = outputCurrency?.decimals;
   const receivedAmount = (order?: Order) => outputDecimals !== undefined ? getSwapReceipt({
     quotedOutputAmount: outputAmount ?? "",
@@ -58,7 +57,7 @@ export function createSwapToasts({ id, inputSymbol, outputSymbol, inputAmount, o
   const publishPreview = (title: string, status: "pending" | "success" | "error", message?: string, order?: Order) => {
     acceptedOrder = order ?? acceptedOrder;
     useSubmissionPreview.getState().upsert({ id, kind: "swap", title, status, message, input,
-      output, swapQuote,
+      output, swapQuote: outputAmount !== undefined ? { outputAmount, outputAmountUsd } : undefined,
       chainId, account: account ?? acceptedOrder?.maker, partner, apiUrl, order: acceptedOrder,
       transactions: Array.from(transactions, ([label, hash]) => ({ label, hash })),
       details: minimumOutputAmount ? [{ label: "Minimum received", value: `${formatDisplayAmount(minimumOutputAmount)} ${outputSymbol}` }] : undefined,
@@ -109,7 +108,13 @@ export function createSwapToasts({ id, inputSymbol, outputSymbol, inputAmount, o
       loading(`Approving ${inputSymbol}`, "Waiting for confirmation");
     },
     onApproveSuccess: () => loading("Preparing swap"),
-    onSwapRequest: () => loading("Swap in progress", "Confirm the signature in your wallet.", []),
+    onSwapRequest: (quote: { outputAmount: string; outputAmountUsd?: string; minimumOutputAmount: string }) => {
+      outputAmount = quote.outputAmount;
+      output.amount = quote.outputAmount;
+      outputAmountUsd = quote.outputAmountUsd;
+      minimumOutputAmount = quote.minimumOutputAmount;
+      loading("Swap in progress", "Confirm the signature in your wallet.", []);
+    },
     onSwapConfirming: (order?: Order) => {
       acceptedOrder = order ?? acceptedOrder;
       rememberTransaction("Swap transaction", order && getFillTransactionHash(order));

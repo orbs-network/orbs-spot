@@ -1,10 +1,10 @@
 "use client";
 
-import { confirmAllowance } from "@/lib/spot/allowance";
-import { isQuoteWorse, MAX_QUOTE_AGE_MILLIS, toBestTradeQuote } from "@/lib/swap/quote-review";
+import { confirmWalletRead } from "@/lib/spot/confirm-wallet-read";
+import { getSwapSigningQuote, toBestTradeQuote } from "@/lib/swap/quote-review";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { isQuoteFresh, type Order, type PreparedSwap } from "@orbs-network/spot-ui";
+import type { Order, PreparedSwap } from "@orbs-network/spot-ui";
 import { OrderSettlementError, waitForOrder } from "@/lib/swap/settlement";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import BN from "bignumber.js";
@@ -34,7 +34,7 @@ import { useBestTradeSwapStore, useSwapStore } from "@/lib/hooks/store";
 import { acquireSwapExecutionLock } from "@/lib/swap/execution";
 import { resolveSwapSettlementOrder, useSwapActivity } from "@/lib/swap/activity";
 import { invalidateOrderQueries } from "@/lib/spot/queries";
-import { MIN_SWAP_VALUE_USD, spotSwapQuoteQueryOptions } from "@/lib/swap/quotes";
+import { MIN_SWAP_VALUE_USD } from "@/lib/swap/quotes";
 import { getQuoteValuation } from "@/lib/swap/quote-valuation";
 import { SwapStatus, SwapStep, type BestTradeQuote } from "@/lib/types";
 import { dismissTransactionRejectedToast, isUserRejectedError } from "@/lib/tx-rejection";
@@ -44,7 +44,6 @@ import { DownloadIntegrationButton } from "./download-integration-button";
 import { remainingWrapAmount, rewindFlow } from "./flow-navigation";
 import { JsonInspectorPanel, type CodeSnippetOptions, type JsonContainer, type JsonValue } from "./json-inspector";
 import { getLiveFlowPhaseIndex, LiveFlowNotice, type LiveFlowPhase } from "./live-flow-notice";
-import { QuotePriceChangeDialog } from "./quote-price-change-dialog";
 import { useQuoteInspectionData } from "./quote-inspection-data";
 import { SpotSwapGuideLink } from "./spot-swap-guide-link";
 import { formatSpotSwapSdkFlow } from "./snippets/sdk-flow-examples";
@@ -119,7 +118,7 @@ function getPresentation({ data, step }: { data: JsonContainer; step: SpotSwapFl
     check: "Read the input token allowance for client.spenderAddress. Native input uses its wrapped ERC-20 token.",
     wrap: "Deposit the exact native input into its wrapped ERC-20 contract and wait for a successful receipt before continuing.",
     approve: "Approve maximum uint256 allowance for client.spenderAddress, confirm the transaction, and verify allowance with bounded retries.",
-    sign: "await client.prepareSwap({ quote, account, signal }) refreshes stale quotes, preserves prepared.quote.minimumAmountOut, and converts the reviewed quote slippage to signed basis points with a three-minute expiration. The connected account signs this original signingRequest unchanged. The quote itself contains no signing payload.",
+    sign: "The app refreshes quotes older than 60 seconds before signing. prepareSwap uses the selected quote’s minimum and slippage and sets a three-minute order expiration. The connected account signs this original signingRequest unchanged. The quote itself contains no signing payload.",
     swap: "Submit the exact prepared order and original signature once. submitSwap returns an accepted order; host polling through client.getOrder confirms the completed fill.",
     success: "Host status polling returned a completed order. Its fills contain the actual settlement transaction hashes and amounts.",
   };
@@ -161,7 +160,6 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
   const [navigation, setNavigation] = useState<StepNavigation>({ history: ["flow"], viewedIndex: 0 });
   const [reviewedContextKey, setReviewedContextKey] = useState("");
   const [executionQuote, setExecutionQuote] = useState<BestTradeQuote>();
-  const [priceChange, setPriceChange] = useState<{ previous: BestTradeQuote; next: BestTradeQuote }>();
   const [sourceIsNative, setSourceIsNative] = useState(false);
   const [approvalRequired, setApprovalRequired] = useState(false);
   const [prepared, setPrepared] = useState<PreparedSwap>();
@@ -187,14 +185,13 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
     const session = sessionRef.current;
     if (!session) return;
     session.controller.abort(new Error("Swap flow stopped. Review before continuing."));
-    void queryClient.cancelQueries({ queryKey: ["spot-swap-execution-quote"] });
     // Wallet prompts and a submission POST cannot be cancelled. Keep the shared
     // lock until this action returns, persisting any late accepted order first.
     if (executionInFlight.current) return;
     session.release();
     sessionRef.current = undefined;
     useSwapStore.getState().setPauseQuote(false);
-  }, [queryClient]);
+  }, []);
 
   // A session survives step changes; a different wallet or swap request ends it.
   useEffect(() => {
@@ -319,41 +316,11 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
           signal.throwIfAborted();
           return BigInt(value) >= BigInt(request.inAmount);
         };
-        const reviewQuote = (next: BestTradeQuote): boolean => {
-          const valueError = getQuoteValueError(next, inputCurrency?.decimals, quoteUsd.inputTokenUsdPrice);
-          if (valueError) throw new Error(valueError);
-          const reviewed = reviewedQuote ?? selected;
-          if (isQuoteWorse(reviewed, next)) {
-            returnToSigning();
-            setPriceChange({ previous: reviewed, next });
-            toast.dismiss(actionToastId);
-            return false;
-          }
-          setExecutionQuote(next);
-          return true;
-        };
-        const prepareForSigning = async (quote: BestTradeQuote) => {
-          const valueError = getQuoteValueError(quote, inputCurrency?.decimals, quoteUsd.inputTokenUsdPrice);
-          if (valueError) throw new Error(valueError);
-          const prepared = await client.prepareSwap({ quote: quote.originalQuote, account, signal });
-          await assertContext();
-          return reviewQuote(toBestTradeQuote(prepared.quote, quote.inToken, client.apiUrl)) ? prepared : undefined;
-        };
-        const refreshIfNeeded = async (): Promise<BestTradeQuote | undefined> => {
-          if (isQuoteFresh(selected.originalQuote, MAX_QUOTE_AGE_MILLIS)) return selected;
-          if (!inputCurrency || !outputCurrency) throw new Error("Select both swap tokens.");
-          const options = spotSwapQuoteQueryOptions(client, account, inputCurrency, outputCurrency, request.inAmount, request.slippage, getWrappedNativeCurrency(chainId)?.address);
-          const fresh = await queryClient.fetchQuery({ ...options, queryKey: ["spot-swap-execution-quote", ...options.queryKey], staleTime: 0, retry: false });
-          await assertContext();
-          if (!fresh) throw new Error("A fresh Spot quote is unavailable.");
-          return reviewQuote(fresh) ? fresh : undefined;
-        };
         const advanceToSigning = async () => {
-          const quote = await refreshIfNeeded();
-          if (!quote) return;
-          const prepared = await prepareForSigning(quote);
-          if (!prepared) return;
-          setPrepared(prepared);
+          // The inspector can preview the payload before the separate sign action.
+          const preview = await client.prepareSwap({ quote: selected.originalQuote, account, signal });
+          await assertContext();
+          setPrepared(preview);
           advanceToStep("sign");
         };
         if (step === "flow") {
@@ -387,7 +354,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
             await assertContext();
             const { receipt } = await approveToken({ tokenAddress: request.inToken, spenderAddress: client.spenderAddress, amount: maxUint256.toString() });
             if (receipt.status !== "success") throw new Error("Token approval reverted");
-            await confirmAllowance(hasAllowance, {
+            await confirmWalletRead(hasAllowance, {
               message: "Approval is not available. Check allowance before retrying.",
               attempts: 3, delayMillis: 1_000, signal,
             });
@@ -395,43 +362,30 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
           setApprovalRequired(false);
           await advanceToSigning();
         } else if (step === "sign") {
-          const quote = await refreshIfNeeded();
-          if (!quote) return;
           if (!(await hasAllowance())) { setApprovalRequired(true); advanceToStep("approve"); return; }
           await assertContext();
-          // The inspector preview may have been open for a while. Prepare fresh
-          // timestamps and nonce immediately before requesting the signature.
-          const nextPrepared = await prepareForSigning(quote);
-          if (!nextPrepared) return;
+          const signingQuote = await getSwapSigningQuote(client, selected, signal);
+          const valueError = getQuoteValueError(signingQuote, inputCurrency?.decimals, quoteUsd.inputTokenUsdPrice);
+          if (valueError) throw new Error(valueError);
+          const nextPrepared = await client.prepareSwap({ quote: signingQuote.originalQuote, account, signal });
+          await assertContext();
+          setExecutionQuote(signingQuote);
           setPrepared(nextPrepared);
           const { signerAddress, typedData } = nextPrepared.signingRequest;
           const originalSignature = await signTypedData({ ...typedData, message: { ...typedData.message }, account: signerAddress });
           await assertContext();
-          if (!isQuoteFresh(nextPrepared.quote, MAX_QUOTE_AGE_MILLIS)) {
-            returnToSigning();
-            toast.info("Quote expired during signing. Review and sign again.", { id: actionToastId, duration: 3_000, position: "bottom-right" });
-            return;
-          }
           setSignature(originalSignature); advanceToStep("swap");
         } else if (step === "swap") {
           let order = acceptedOrder;
           if (!order) {
             if (!prepared || !signature || submittedRef.current) throw new Error("Sign the prepared order before submitting. Reconcile any previous submission in order history.");
-            if (!isQuoteFresh(prepared.quote, MAX_QUOTE_AGE_MILLIS)) {
-              returnToSigning();
-              const quote = await refreshIfNeeded();
-              if (quote) toast.info("Quote refreshed. Sign the prepared order again.", { id: actionToastId, duration: 3_000, position: "bottom-right" });
-              return;
-            }
             if (!(await hasAllowance())) { returnToSigning(); setApprovalRequired(true); advanceToStep("approve"); return; }
             await assertContext();
             await assertBalance(true);
             signal.throwIfAborted();
-            if (!isQuoteFresh(prepared.quote, MAX_QUOTE_AGE_MILLIS)) {
+            if (Date.now() > Number(prepared.order.deadline) * 1000) {
               returnToSigning();
-              await refreshIfNeeded();
-              toast.dismiss(actionToastId);
-              return;
+              throw new Error("The signed order expired. Sign a new order to continue.");
             }
             submittedRef.current = true;
             setSubmissionUncertain(true);
@@ -500,7 +454,6 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
       setTriggerTooltipOpen(false);
-      setPriceChange(undefined);
       if (nextOpen) flowToastDismissed.current = false;
       if (!nextOpen) {
         suppressTriggerTooltipRef.current = true;
@@ -816,21 +769,6 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
           />
         </div>
       </DialogContent>
-      {priceChange && (
-        <QuotePriceChangeDialog
-          previousMinimum={priceChange.previous.minAmountOut}
-          newMinimum={priceChange.next.minAmountOut}
-          outputDecimals={outputCurrency?.decimals}
-          outputSymbol={outputCurrency?.symbol}
-          onClose={() => setPriceChange(undefined)}
-          onAccept={() => {
-            setReviewedQuote(structuredClone(priceChange.next));
-            setExecutionQuote(priceChange.next);
-            returnToSigning();
-            setPriceChange(undefined);
-          }}
-        />
-      )}
     </Dialog>
   );
 }

@@ -1,8 +1,6 @@
-import type { SwapQuote } from "@orbs-network/spot-ui";
+import type { SpotClient, SwapQuote } from "@orbs-network/spot-ui";
 import type { BestTradeQuote } from "../types";
 import { DEFAULT_SPOT_API_URL } from "../spot/api.ts";
-
-export const MAX_QUOTE_AGE_MILLIS = 20_000;
 
 /** Keep host display amounts and the exact SDK quote together, including native input identity. */
 export function toBestTradeQuote(quote: SwapQuote, sourceToken = quote.request.inToken, apiUrl = DEFAULT_SPOT_API_URL): BestTradeQuote {
@@ -18,8 +16,11 @@ export function toBestTradeQuote(quote: SwapQuote, sourceToken = quote.request.i
   };
 }
 
-/** Either a lower output or a lower protected minimum requires another review. */
-export function isQuoteWorse(reviewed: BestTradeQuote, next: BestTradeQuote): boolean {
-  return BigInt(next.minAmountOut) < BigInt(reviewed.minAmountOut)
-    || BigInt(next.outAmount) < BigInt(reviewed.outAmount);
+/** Choose the fixed-input quote once, immediately before requesting a signature. */
+export async function getSwapSigningQuote(client: SpotClient, reviewed: BestTradeQuote, signal?: AbortSignal): Promise<BestTradeQuote> {
+  signal?.throwIfAborted();
+  const ageMillis = Date.now() - reviewed.originalQuote.receivedAt;
+  if (ageMillis <= 60_000) return reviewed;
+  const quote = await client.getQuote({ ...reviewed.originalQuote.request, signal });
+  return toBestTradeQuote(quote, reviewed.inToken, client.apiUrl);
 }

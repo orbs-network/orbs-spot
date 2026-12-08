@@ -1,6 +1,6 @@
-/** Confirm a mined approval is visible to RPC reads without issuing another transaction. */
-export async function confirmAllowance(
-  hasAllowance: () => Promise<boolean>,
+/** Wait for a confirmed wallet transaction to become visible to subsequent RPC reads. */
+export async function confirmWalletRead(
+  read: () => Promise<boolean>,
   { message, attempts = 4, delayMillis = 500, signal }: {
     message: string;
     attempts?: number;
@@ -10,7 +10,7 @@ export async function confirmAllowance(
 ): Promise<void> {
   for (let attempt = 0; attempt < attempts; attempt++) {
     signal?.throwIfAborted();
-    const sufficient = await hasAllowance();
+    const sufficient = await read();
     signal?.throwIfAborted();
     if (sufficient) return;
     if (attempt < attempts - 1 && delayMillis > 0) {

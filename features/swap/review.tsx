@@ -11,7 +11,7 @@ import { useConnection } from "wagmi";
 import { getQuoteValuation } from "@/lib/swap/quote-valuation";
 import { useUsd } from "@/lib/hooks/use-usd";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { cn, getExplorerUrl, toAmountUI } from "@/lib/utils";
+import { cn, getExplorerUrl } from "@/lib/utils";
 import { useTranslations } from "@/lib/use-translations";
 import { DetailRow } from "@/components/ui/detail-row";
 import { OrbsTradeReviewSummary } from "@/components/orbs-trade-review-summary";
@@ -19,7 +19,7 @@ import { SpotSwapDeveloperTrigger } from "@developer-tools";
 import { trackFunnel } from "@/lib/funnel-analytics";
 import { SwapReviewSnapshotContext, useReviewQuote, useSwapReviewState, type SwapReviewSnapshot } from "./use-review-quote";
 import { Button } from "@/components/ui/button";
-import { tokenDisplayDecimals, displayTokenAmount, formatDisplayAmount } from "@/lib/token-display";
+import { tokenDisplayDecimals, formatDisplayAmount } from "@/lib/token-display";
 import { getExchangeRates } from "@/lib/exchange-rates";
 import { TokenExchangeRate } from "@/components/exchange-rate";
 import { SpotRoute } from "./spot-route";
@@ -88,18 +88,6 @@ const Details = () => {
     </div>
   );
 };
-
-function UpdatedQuoteNotice() {
-  const { quoteUpdate: update, updateStore } = useSwapReviewState();
-  const { outputCurrency } = useReviewQuote();
-  if (!update) return null;
-  const amount = (raw: string) => displayTokenAmount(toAmountUI(raw, outputCurrency?.decimals), outputCurrency?.symbol, outputCurrency?.decimals);
-  return <div role="status" className="rounded-2xl bg-secondary p-4 text-sm">
-    <p className="font-medium">Price updated: {amount(update.previous.outAmount)} → {amount(update.next.outAmount)} {outputCurrency?.symbol}</p>
-    <p className="mt-1 text-xs text-muted-foreground">Minimum received: {amount(update.previous.minAmountOut)} → {amount(update.next.minAmountOut)} {outputCurrency?.symbol}. Review the updated price before signing.</p>
-    <Button className="mt-3 w-full" onClick={() => updateStore({ reviewedQuote: update.next, quoteUpdate: undefined })}>Accept updated price</Button>
-  </div>;
-}
 
 function SwapAmountSummary({ layout = "review" }: { layout?: TradeReviewLayout }) {
   const current = useReviewQuote();
@@ -284,18 +272,16 @@ export const SubmitSwap = () => {
 };
 
 const Main = ({ isPreparing, walletBusy, onSwap }: { isPreparing: boolean; walletBusy: boolean; onSwap: () => void }) => {
-  const { quoteUpdate } = useSwapReviewState();
   return (
     <>
         <SwapAmountSummary />
         <div className="mt-3 flex w-full flex-col gap-3">
           <Details />
-          <UpdatedQuoteNotice />
           {walletBusy && <p role="status" className="text-sm text-muted-foreground">Confirm the pending wallet request to submit this swap.</p>}
           {isPreparing ? <Button data-submit-button className="h-12 w-full rounded-[14px] text-base" isLoading aria-busy>
             Swap
           </Button> : <SubmitSwapButton
-            disabled={Boolean(quoteUpdate) || walletBusy}
+            disabled={walletBusy}
             onClick={onSwap}
             isLoading={false}
             text="Swap"

@@ -12,7 +12,7 @@ function loadExecutor() {
   mod.paths = module.paths;
   const native = mod.require.bind(mod);
   const mocks = {
-    "./allowance.ts": { confirmAllowance: async check => check() },
+    "./confirm-wallet-read.ts": { confirmWalletRead: async check => check() },
     "./token-utils.ts": { isNativeAddress: () => false },
     "./wallet-errors.ts": { isUserRejectedError: () => false },
   };

@@ -13,7 +13,7 @@ const FLOW_STEPS = [
   },
   {
     detail:
-      "Refresh a stale Spot quote before signing. If output or minimum worsens, ask for review. Pass the quote and connected account to prepareSwap; the SDK signs its minimum unchanged, converts its reviewed slippage to basis points, and sets a three-minute expiration.",
+      "Before signing, refresh the fixed-input quote if it is older than 60 seconds. Pass the selected quote and account to prepareSwap. The wallet signs its minimum, slippage, and three-minute deadline.",
     meta: "SDK request · wallet signature",
     title: "Refresh and sign",
   },

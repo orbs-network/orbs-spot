@@ -1,14 +1,14 @@
 // Reference copy of the playground SDK flow in sdk-flow-examples.ts.
 // Read README.md in this directory before adapting this browser example.
-// spot-swap.ts — requires @orbs-network/spot-ui 2.2.7 or later.
+// spot-swap.ts — requires @orbs-network/spot-ui 2.2.14 or later.
 // Adapt chain, partner, and wallet provider to your app; reuse existing wallet services.
 // Get a current client.getQuote for the selected pair and show its minimum before calling swapFlow.
 // Supply inAmount to quote spending or outAmount to quote a receive target, in token base units.
 // Keep the same token pair and freeze the returned quote.request.inAmount as the reviewed spend.
-// Implement pauseQuotes/resumeQuotes and reviewChangedQuote using your host UI.
+// Implement pauseQuotes/resumeQuotes using your host UI.
 // Call swapFlow only from an explicit user action; it waits for a completed fill.
 // For persisted recovery, follow lib/swap/activity.ts in the reference app.
-import { createClient, getTokenUsd, isQuoteFresh, OrderStatus, Partners, type Order, type SpotClient, type SwapQuote } from "@orbs-network/spot-ui";
+import { createClient, getTokenUsd, OrderStatus, Partners, type Order, type SpotClient, type SwapQuote } from "@orbs-network/spot-ui";
 import BN from "bignumber.js";
 import { createPublicClient, createWalletClient, custom, erc20Abi, http, maxUint256, parseAbi, type Address, type EIP1193Provider, type Hash } from "viem";
 import * as chains from "viem/chains";
@@ -44,9 +44,6 @@ export type SwapInput = {
   signal?: AbortSignal; // Abort on unmount, account/chain change, or cancellation.
   pauseQuotes(): Promise<void>; // Pause polling and cancel in-flight quote requests.
   resumeQuotes(): void;
-  // Hosts must ask for explicit review when a refreshed quote is worse.
-  // Return true only after the user accepts the next quote and its minimum.
-  reviewChangedQuote(previous: SwapQuote, next: SwapQuote): Promise<boolean>;
 };
 
 export async function swapFlow(account: Address, input: SwapInput) {
@@ -106,33 +103,13 @@ export async function swapFlow(account: Address, input: SwapInput) {
     await approveTokenIfNeeded(token, account, client.spenderAddress, amount, input.signal);
     await assertSpendBalance();
     await assertContext();
-    if (!isQuoteFresh(quote, 20_000)) {
-      // Refresh the reviewed fixed spend, never recalculate an output target after wallet work.
-      const next = await client.getQuote({ ...request, user: account, signal: input.signal });
-      await assertContext();
-      const worse = BigInt(next.netAmountOut) < BigInt(quote.netAmountOut)
-        || BigInt(next.minimumAmountOut) < BigInt(quote.minimumAmountOut);
-      if (worse) {
-        const accepted = await input.reviewChangedQuote(quote, next);
-        if (!accepted) throw new Error("Updated quote was not accepted");
-      }
-      await assertContext();
-      quote = next;
-      // Keep the refreshed service minimum unchanged, including when it improves.
+    // Refresh the fixed spend only if the quote is older than 60 seconds.
+    if (Date.now() - quote.receivedAt > 60_000) {
+      quote = await client.getQuote({ ...request, user: account, signal: input.signal });
     }
     assertQuoteValue(quote);
-    await assertSpendBalance();
-    await assertContext();
-    // Preparation can refresh quotes older than 20 seconds. Review any worse output.
     const prepared = await client.prepareSwap({ quote, account, signal: input.signal });
     await assertContext();
-    if (BigInt(prepared.quote.netAmountOut) < BigInt(quote.netAmountOut)
-        || BigInt(prepared.quote.minimumAmountOut) < BigInt(quote.minimumAmountOut)) {
-      if (!await input.reviewChangedQuote(quote, prepared.quote)) throw new Error("Updated quote was not accepted");
-      await assertContext();
-    }
-    quote = prepared.quote; // Freeze and display the exact quote selected for signing.
-    assertQuoteValue(quote);
     // The SDK signs this minimum unchanged, the reviewed quote slippage in basis points, and a three-minute expiration.
     const { signerAddress, typedData } = prepared.signingRequest;
     const signature = await walletClient.signTypedData({
@@ -142,7 +119,6 @@ export async function swapFlow(account: Address, input: SwapInput) {
     });
     await assertSpendBalance();
     await assertContext();
-    if (!isQuoteFresh(quote, 20_000)) throw new Error("Quote expired during signing. Review and sign again.");
     // Submission accepts an order; it does not confirm a fill.
     // Submit this exact prepared order and its original wallet signature only once.
     const order = await client.submitSwap(prepared.order, signature, { signal: input.signal });

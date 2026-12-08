@@ -1,7 +1,7 @@
 # Spot integration example
 
 Use this repository to add Spot swaps, TWAP, limit, stop-loss, or take-profit orders to an app.
-It uses `@orbs-network/spot-ui` 2.2.9 with the app’s own wallet and UI.
+It uses `@orbs-network/spot-ui` 2.2.14 with the app’s own wallet and UI.
 
 ## Start here
 
@@ -131,11 +131,17 @@ Pricing waits up to 1.5 seconds and falls back to the baseline when unavailable;
 Review displays the percentage captured in the quote.
 Preparation signs that percentage in basis points and preserves the quote's minimum unchanged.
 
+After wrapping and approval, the app checks the quote age immediately before signing.
+It reuses quotes up to and including 60 seconds old. For an older quote, it fetches the
+same fixed input and signs the returned minimum. The signed order expires three minutes after preparation.
+
 The host confirms wrapping and allowance, then prepares, signs, and submits:
 
 ```ts
-const prepared = await client.prepareSwap({ quote, account, signal });
-// Review prepared.quote: preparation can refresh a quote older than 20 seconds.
+const signingQuote = Date.now() - quote.receivedAt > 60_000
+  ? await client.getQuote({ ...quote.request, signal })
+  : quote;
+const prepared = await client.prepareSwap({ quote: signingQuote, account, signal });
 const { signerAddress, typedData } = prepared.signingRequest;
 const signature = await walletClient.signTypedData({ ...typedData, account: signerAddress });
 const accepted = await client.submitSwap(prepared.order, signature);

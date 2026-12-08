@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "check:public-rpcs": "node scripts/check-public-rpcs.cjs",
     "test:balance-refresh": "node --test scripts/test-balance-refresh.cjs",
+    "test:swap": "node --experimental-transform-types --test scripts/test-swap-execution.mjs",
     "test:rpc-order": "node --test scripts/test-rpc-balances.cjs scripts/test-order-fill-events.cjs scripts/test-token-search.cjs scripts/test-bi-analytics.cjs scripts/test-order-submission-timing.cjs"
   },
   "dependencies": {
@@ -17,7 +18,7 @@
     "@coinbase/wallet-sdk": "~4.3.6",
     "@gemini-wallet/core": "~0.3.1",
     "@metamask/connect-evm": "~1.4.0",
-    "@orbs-network/spot-ui": "^2.2.9",
+    "@orbs-network/spot-ui": "2.2.14",
     "@radix-ui/react-avatar": "^1.1.11",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-popover": "^1.1.17",
