@@ -1,7 +1,10 @@
 import { Partners } from "@orbs-network/spot-ui";
 
 export function isSpotPartnerIdentifier(value: unknown): value is string {
-  return typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(value);
+  if (typeof value !== "string") return false;
+  // Existing SDK identifiers can contain separators. Portal-issued IDs also support Unicode.
+  return /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(value) ||
+    (value.length <= 80 && /^[\p{L}\p{M}\p{N}]+$/u.test(value));
 }
 
 export function getActiveSpotPartner() {

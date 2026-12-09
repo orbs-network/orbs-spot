@@ -67,7 +67,8 @@ The flow returns an accepted order. Refresh history to show later fills.
 ## Preserve these contracts
 
 - Use `client.spenderAddress` for approvals. These examples approve max uint256 only when allowance is below the input amount; verify allowance against that input after confirmation. Native input must be wrapped before signing.
-- Immediately before signing, refresh quotes older than 60 seconds for the same fixed input. Sign the selected quote’s minimum unchanged.
+- This template uses its own quote-refresh policy. For integration into an existing DEX, the bundled swap skill uses a 20-second default and returns a lower refreshed minimum to the trader for review.
+- In this template, immediately before signing, refresh quotes older than 60 seconds for the same fixed input. Sign the selected quote’s minimum unchanged.
 - Sign the returned typed data and submit the exact prepared order with the original hex signature.
 - Submission establishes acceptance. Only `OrderStatus.Completed` establishes completion. IDs are not transaction hashes; explorer links use actual fill hashes.
 - Serialize wallet actions, retain confirmed wraps, and stop stale attempts when wallet or inputs change. Never automatically repeat a submission or execute a fallback after an uncertain response.
