@@ -2,6 +2,7 @@
 import { CurrencyCard } from "@/components/currency-card";
 import { ToggleCurrencies } from "@/components/toggle-currencies";
 import { useDerivedSwap } from "@/lib/hooks/use-derived-swap";
+import { usePartnerRegistrationToast } from "@/lib/hooks/use-partner-registration-toast";
 import { useActionHandlers } from "@/lib/hooks/use-action-handlers";
 import { Field } from "@/lib/types";
 import { useTranslations } from "@/lib/use-translations";
@@ -15,6 +16,7 @@ export function SwapBestTradeForm() {
   const t = useTranslations();
   const { inputCurrency, outputCurrency, inputAmount, outputAmount, amountSide, trade, quoteUsd, isLoadingTrade, noLiquidity, quoteError, refetchTrade, nativeConversion } =
     useDerivedSwap();
+  usePartnerRegistrationToast(quoteError);
   const { setInputAmount, setOutputAmount, handleCurrencyChange } = useActionHandlers();
 
 
