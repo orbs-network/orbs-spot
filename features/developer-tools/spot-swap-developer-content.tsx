@@ -1,7 +1,8 @@
 "use client";
 
+import { createRecoverableSubmit, SubmissionUnconfirmedError } from "@/lib/spot/submission-recovery";
 import { confirmWalletRead } from "@/lib/spot/confirm-wallet-read";
-import { getSwapSigningQuote, toBestTradeQuote } from "@/lib/swap/quote-review";
+import { assertPreparedSwapMinimum, getSwapSigningQuote, needsSwapQuoteReapproval, toBestTradeQuote } from "@/lib/swap/quote-review";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Order, PreparedSwap } from "@orbs-network/spot-ui";
@@ -38,7 +39,7 @@ import { MIN_SWAP_VALUE_USD } from "@/lib/swap/quotes";
 import { getQuoteValuation } from "@/lib/swap/quote-valuation";
 import { SwapStatus, SwapStep, type BestTradeQuote } from "@/lib/types";
 import { dismissTransactionRejectedToast, isUserRejectedError } from "@/lib/tx-rejection";
-import { getWrappedNativeCurrency, isNativeAddress } from "@/lib/utils";
+import { getWrappedNativeCurrency, isNativeAddress, toAmountUI } from "@/lib/utils";
 import { DEMO_SIGNATURE, type DeveloperExecutionMode } from "./demo-order";
 import { DownloadIntegrationButton } from "./download-integration-button";
 import { remainingWrapAmount, rewindFlow } from "./flow-navigation";
@@ -160,6 +161,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
   const [navigation, setNavigation] = useState<StepNavigation>({ history: ["flow"], viewedIndex: 0 });
   const [reviewedContextKey, setReviewedContextKey] = useState("");
   const [executionQuote, setExecutionQuote] = useState<BestTradeQuote>();
+  const [quoteChange, setQuoteChange] = useState<string>();
   const [sourceIsNative, setSourceIsNative] = useState(false);
   const [approvalRequired, setApprovalRequired] = useState(false);
   const [prepared, setPrepared] = useState<PreparedSwap>();
@@ -365,12 +367,29 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
           if (!(await hasAllowance())) { setApprovalRequired(true); advanceToStep("approve"); return; }
           await assertContext();
           const signingQuote = await getSwapSigningQuote(client, selected, signal);
+          const refreshed = signingQuote.originalQuote.request;
+          if (refreshed.chainId !== request.chainId || refreshed.partner !== request.partner
+              || refreshed.user.toLowerCase() !== request.user.toLowerCase()
+              || refreshed.inToken.toLowerCase() !== request.inToken.toLowerCase()
+              || refreshed.outToken.toLowerCase() !== request.outToken.toLowerCase()
+              || refreshed.inAmount !== request.inAmount || refreshed.slippage !== request.slippage) {
+            throw new Error("The refreshed quote does not match the reviewed swap. Reopen the flow for a new quote.");
+          }
           const valueError = getQuoteValueError(signingQuote, inputCurrency?.decimals, quoteUsd.inputTokenUsdPrice);
           if (valueError) throw new Error(valueError);
           const nextPrepared = await client.prepareSwap({ quote: signingQuote.originalQuote, account, signal });
+          assertPreparedSwapMinimum(nextPrepared, signingQuote);
           await assertContext();
           setExecutionQuote(signingQuote);
           setPrepared(nextPrepared);
+          if (needsSwapQuoteReapproval(selected, signingQuote)) {
+            const previous = toAmountUI(selected.minAmountOut, outputCurrency?.decimals);
+            const next = toAmountUI(signingQuote.minAmountOut, outputCurrency?.decimals);
+            setQuoteChange(`Minimum received changed from ${previous} to ${next} ${outputCurrency?.symbol ?? ""}. Review before signing.`);
+            toast.dismiss(actionToastId);
+            return;
+          }
+          setQuoteChange(undefined);
           const { signerAddress, typedData } = nextPrepared.signingRequest;
           const originalSignature = await signTypedData({ ...typedData, message: { ...typedData.message }, account: signerAddress });
           await assertContext();
@@ -387,12 +406,21 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
               returnToSigning();
               throw new Error("The signed order expired. Sign a new order to continue.");
             }
-            submittedRef.current = true;
-            setSubmissionUncertain(true);
-            order = await client.submitSwap(prepared.order, signature, { signal });
-            useSwapActivity.getState().add({ kind: "spot", orderId: order.id, order, account, chainId, partner: client.partner, apiUrl: client.apiUrl,
-              inputAmount, inputSymbol: inputCurrency?.symbol ?? "", outputSymbol: outputCurrency?.symbol ?? "",
-              createdAt: Date.now(), status: "pending" });
+            const submit = createRecoverableSubmit({ account, chainId, partner: client.partner, apiUrl: client.apiUrl }, "swap");
+            try {
+              order = await submit(prepared.order, () => {
+                signal.throwIfAborted();
+                submittedRef.current = true;
+                return client.submitSwap(prepared.order, signature);
+              }, accepted => useSwapActivity.getState().add({ kind: "spot", orderId: accepted.id, order: accepted,
+                account, chainId, partner: client.partner, apiUrl: client.apiUrl,
+                inputAmount, inputSymbol: inputCurrency?.symbol ?? "", outputSymbol: outputCurrency?.symbol ?? "",
+                createdAt: Date.now(), status: "pending" }));
+            } catch (error) {
+              setSubmissionUncertain(error instanceof SubmissionUnconfirmedError);
+              if (!(error instanceof SubmissionUnconfirmedError)) submittedRef.current = false;
+              throw error;
+            }
             void invalidateOrderQueries(queryClient, { partner: client.partner, chainId, account, apiUrl: client.apiUrl });
             acceptedOrderRef.current = order;
             setAcceptedOrder(order);
@@ -463,6 +491,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
         setNavigation({ history: ["flow"], viewedIndex: 0 });
         setReviewedContextKey(contextKey);
         setExecutionQuote(liveQuote);
+        setQuoteChange(undefined);
         setReviewedQuote(liveQuote ? structuredClone(liveQuote) : undefined);
         setSourceIsNative(inputIsNative);
         setApprovalRequired(false);
@@ -510,7 +539,8 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
         swap: "Simulate swap",
         success: "Close demo",
       }[step]
-    : step === "swap" && acceptedOrder ? "Check settlement" : STEP_ACTION_LABELS[step];
+    : step === "swap" && acceptedOrder ? "Check settlement"
+      : step === "sign" && quoteChange ? "Confirm new minimum and sign" : STEP_ACTION_LABELS[step];
   const disabledReason = useMemo(() => {
     if (step === "success") return undefined;
     if (submissionUncertain && !acceptedOrder) return "Submission status is uncertain. Check order history before starting another swap.";
@@ -720,6 +750,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
               <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:basis-0">
                   <SpotSwapGuideLink section={guideSection} />
+                  {step === "sign" && quoteChange && <p role="alert" className="break-words text-sm">{quoteChange}</p>}
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-2">
                   <Button

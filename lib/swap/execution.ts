@@ -1,5 +1,6 @@
+import type { SubmitWithRecovery } from "../spot/submission-recovery.ts";
 import { confirmWalletRead } from "../spot/confirm-wallet-read.ts";
-import { getSwapSigningQuote } from "./quote-review.ts";
+import { assertPreparedSwapMinimum, getSwapSigningQuote, needsSwapQuoteReapproval } from "./quote-review.ts";
 import {
   type Order,
   type OrderSigningRequest,
@@ -34,6 +35,14 @@ export class SwapSubmissionUncertainError extends Error {
   }
 }
 
+/** The refreshed quote must be reviewed before it can replace a user's minimum. */
+export class SwapQuoteReapprovalRequiredError extends Error {
+  constructor(readonly previousMinimum: string, readonly quote: BestTradeQuote) {
+    super("Minimum received decreased. Review the updated quote before signing.");
+    this.name = "SwapQuoteReapprovalRequiredError";
+  }
+}
+
 function assertSwapQuoteIdentity(quote: BestTradeQuote, intent: SwapIntent): void {
   const original = quote.originalQuote;
   const request = original.request;
@@ -60,6 +69,9 @@ export interface SwapExecution {
   signal?: AbortSignal;
   /** A host can reserve wallet ownership before asynchronous configuration reads. */
   releaseWalletLock?: () => void;
+  /** Reapproval keeps confirmed wallet preparation belonging to the reviewed intent. */
+  reuseConfirmedWrap?: boolean;
+  reuseConfirmedApproval?: boolean;
   assertWallet(): Promise<void>;
   hasAllowance(): Promise<boolean>;
   getWrappedBalance?(): Promise<string>;
@@ -73,6 +85,7 @@ export interface SwapExecution {
   onWrapped(): void;
   onApproved(): void;
   onSubmitting?(): void;
+  submitWithRecovery?: SubmitWithRecovery;
   onSubmitted(order: Order): void;
 }
 
@@ -126,11 +139,28 @@ export function createSwapExecutor({
       // form eligible for this attempt.
       assertIdentity(reviewedQuote);
       await assertWallet();
-      const approved = await input.hasAllowance();
+      let approved: boolean;
+      if (input.reuseConfirmedApproval) {
+        await confirmWalletRead(async () => {
+          await assertWallet();
+          return input.hasAllowance();
+        }, { message: "Previously confirmed approval is not available. Check your allowance before retrying.", attempts: 4, delayMillis: allowanceRetryDelayMillis, signal });
+        approved = true;
+      } else {
+        approved = await input.hasAllowance();
+      }
       checkActive();
       const amount = BigInt(intent.amount);
       let wrapAmount = intent.native ? amount : BigInt(0);
-      if (intent.native && wrappedKey === key && input.getWrappedBalance) {
+      if (intent.native && input.reuseConfirmedWrap) {
+        if (!input.getWrappedBalance) throw new Error("Check the previously wrapped funds before retrying.");
+        const readWrapped = input.getWrappedBalance;
+        await confirmWalletRead(async () => {
+          await assertWallet();
+          return BigInt(await readWrapped()) >= amount;
+        }, { message: "Previously wrapped funds are not available. Check your wrapped balance before retrying.", attempts: 4, delayMillis: allowanceRetryDelayMillis, signal });
+        wrapAmount = BigInt(0);
+      } else if (intent.native && wrappedKey === key && input.getWrappedBalance) {
         const wrappedBalance = await input.getWrappedBalance();
         checkActive();
         if (BigInt(wrappedBalance) >= amount) wrapAmount = BigInt(0);
@@ -183,7 +213,11 @@ export function createSwapExecutor({
       const signingQuote = await getSwapSigningQuote(client, reviewedQuote, signal);
       checkActive();
       assertIdentity(signingQuote);
+      if (needsSwapQuoteReapproval(reviewedQuote, signingQuote)) {
+        throw new SwapQuoteReapprovalRequiredError(reviewedQuote.minAmountOut, signingQuote);
+      }
       const prepared = await client.prepareSwap({ quote: signingQuote.originalQuote, account: intent.account, signal });
+      assertPreparedSwapMinimum(prepared, signingQuote);
       await assertWallet();
       input.onStep("SWAP", index);
       checkActive();
@@ -194,23 +228,27 @@ export function createSwapExecutor({
         throw new Error("The signed order expired. Return to review and sign a new order.");
       }
       checkActive();
-      submitted = true;
-      // A lost POST response may still have spent these wrapped funds.
-      wrappedKey = undefined;
-      // No wallet writes remain. Another draft can submit while this POST and
-      // its settlement finish, without sharing this attempt's state or toast.
-      release();
-      input.onSubmitting?.();
-      const order = await client.submitSwap(prepared.order, signature);
+      const send = () => {
+        // Persist recovery first; only then release the review and POST.
+        input.onSubmitting?.();
+        checkActive();
+        submitted = true;
+        wrappedKey = undefined;
+        release();
+        return client.submitSwap(prepared.order, signature);
+      };
+      const order = input.submitWithRecovery
+        ? await input.submitWithRecovery(prepared.order, send, input.onSubmitted)
+        : await send();
       // Keep the accepted ID even when an abort happened while POST was pending.
-      input.onSubmitted(order);
+      if (!input.submitWithRecovery) input.onSubmitted(order);
       checkActive();
       const completedOrder = await settle({ client, order, signal });
       checkActive();
       return { order: completedOrder };
     } catch (error) {
       if (error instanceof OrderSettlementError) throw error;
-      if (submitted) {
+      if ((submitted && !input.submitWithRecovery) || (error instanceof Error && error.name === "SubmissionUnconfirmedError")) {
         throw new SwapSubmissionUncertainError(error);
       }
       throw error;

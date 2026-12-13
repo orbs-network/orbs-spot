@@ -1,5 +1,6 @@
 "use client";
 
+import { createRecoverableSubmit, SubmissionUnconfirmedError } from "@/lib/spot/submission-recovery";
 import { getWrappedNativeCurrency } from "@/lib/utils";
 import { InspectOrderLink } from "@/features/eip712-inspector/inspect-order-link";
 import { useMutation } from "@tanstack/react-query";
@@ -725,10 +726,13 @@ function LiveOrderFlowModalContent({
           if (!spot.client) throw new Error("Spot client is not ready");
           if (!submissionPrepared)
             throw new Error("The prepared order is not ready");
-          const order = await spot.client.submitOrder(
-            submissionPrepared.order,
-            orderSignature,
-          );
+          const client = spot.client;
+          const submit = createRecoverableSubmit({
+            account: submissionPrepared.order.witness.swapper, chainId: client.chainId,
+            partner: client.partner, apiUrl: client.apiUrl,
+          }, "advanced");
+          const order = await submit(submissionPrepared.order, () =>
+            client.submitOrder(submissionPrepared.order, orderSignature));
 
           setCreatedOrder({
             data: JSON.parse(JSON.stringify(order)) as JsonContainer,
@@ -760,7 +764,7 @@ function LiveOrderFlowModalContent({
         });
       } else {
         const errorMessage = getErrorMessage(executionError);
-        toast.error("Order step failed", {
+        toast.error(executionError instanceof SubmissionUnconfirmedError ? "Order submission unconfirmed" : "Order step failed", {
           id: actionToastId,
           description: errorMessage,
           position: "bottom-right",

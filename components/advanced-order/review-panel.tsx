@@ -22,6 +22,7 @@ import { ExchangeRate } from "@/components/exchange-rate";
 import { getExchangeRatesFromPrice } from "@/lib/exchange-rates";
 import { useOrderExpiry } from "./use-order-expiry";
 import { SubmissionSteps, SubmissionOutcome, SubmissionSuccess, type SubmissionStep } from "@/components/submission-status";
+import { OrderSubmissionRecovery } from "@/components/order-submission-recovery";
 import type { OrderExecution } from "./use-order-execution";
 
 function OrderAmountSummary() {
@@ -211,6 +212,11 @@ function OrderSubmissionActions({
     : "Confirm approval in your wallet.";
 
   if (view === "success") return <OrderSuccess execution={execution} onClose={onClose} onViewOrder={onViewOrder} />;
+  if (view === "unconfirmed") return <div className="mt-3 flex flex-col gap-2">
+    <p className="text-sm" role="status">The response was lost. Check the original order before submitting again.</p>
+    <OrderSubmissionRecovery kind="advanced" />
+    <Button variant="outline" onClick={onClose}>Close</Button>
+  </div>;
 
   return <div data-order-submission-actions className={cn("flex w-full flex-col gap-3", !failed && "mt-3")}>
     {!showReview ? <>

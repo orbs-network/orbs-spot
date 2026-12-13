@@ -1,7 +1,7 @@
 "use client";
 import { useDeveloperMode } from "@/lib/hooks/use-developer-mode";
 import { useSwapBestTrade } from "@/lib/hooks/use-swap-best-trade";
-import { SubmitSwapButton } from "@/components/submit-swap-button";
+import { SubmitButtonBase, SubmitSwapButton } from "@/components/submit-swap-button";
 import { useActionHandlers } from "@/lib/hooks/use-action-handlers";
 import { useCallback, useEffect, useState } from "react";
 import { useFormatNumber, useToAmountUI } from "@/lib/hooks/common";
@@ -11,7 +11,7 @@ import { useConnection } from "wagmi";
 import { getQuoteValuation } from "@/lib/swap/quote-valuation";
 import { useUsd } from "@/lib/hooks/use-usd";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { cn, getExplorerUrl } from "@/lib/utils";
+import { cn, getExplorerUrl, toAmountUI } from "@/lib/utils";
 import { useTranslations } from "@/lib/use-translations";
 import { DetailRow } from "@/components/ui/detail-row";
 import { OrbsTradeReviewSummary } from "@/components/orbs-trade-review-summary";
@@ -272,15 +272,26 @@ export const SubmitSwap = () => {
 };
 
 const Main = ({ isPreparing, walletBusy, onSwap }: { isPreparing: boolean; walletBusy: boolean; onSwap: () => void }) => {
+  const { quoteReapproval, review } = useSwapReviewState();
+  const output = review?.outputCurrency;
   return (
     <>
         <SwapAmountSummary />
         <div className="mt-3 flex w-full flex-col gap-3">
           <Details />
+          {quoteReapproval && output && <p role="alert" className="break-words text-sm text-foreground">
+            Minimum received changed from {toAmountUI(quoteReapproval.previousMinimum, output.decimals)} to {toAmountUI(quoteReapproval.currentMinimum, output.decimals)} {output.symbol}. Review and confirm the new minimum before signing.
+          </p>}
           {walletBusy && <p role="status" className="text-sm text-muted-foreground">Confirm the pending wallet request to submit this swap.</p>}
           {isPreparing ? <Button data-submit-button className="h-12 w-full rounded-[14px] text-base" isLoading aria-busy>
             Swap
-          </Button> : <SubmitSwapButton
+          </Button> : quoteReapproval ? <SubmitButtonBase
+            chainId={review?.chainId}
+            disabled={walletBusy}
+            onClick={onSwap}
+            isLoading={false}
+            text="Confirm updated quote"
+          /> : <SubmitSwapButton
             disabled={walletBusy}
             onClick={onSwap}
             isLoading={false}

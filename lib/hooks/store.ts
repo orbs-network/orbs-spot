@@ -158,6 +158,7 @@ export const useOrderSubmitFlowStore = create<OrderSubmitFlowStore>((set) => ({
 type BestTradeSwapStore = {
   apiUrl?: string;
   reviewedQuote?: BestTradeQuote;
+  quoteReapproval?: { previousMinimum: string; currentMinimum: string; confirmedWrap: boolean; confirmedApproval: boolean };
   error?: { message: string; submissionUncertain?: boolean };
   isReviewOpen: boolean;
   setReviewOpen: (open: boolean) => void;
@@ -200,6 +201,7 @@ export const useBestTradeSwapStore = create<BestTradeSwapStore>((set) => ({
       isAwaitingWallet: false,
       review: undefined,
       reviewedQuote: undefined,
+      quoteReapproval: undefined,
       error: undefined,
     }),
 }));

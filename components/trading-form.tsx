@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderSubmissionRecovery } from "@/components/order-submission-recovery";
 import { AdvancedOrderForm } from "@/components/advanced-order-form";
 import { SwapBestTradeForm } from "@/components/best-trade-form";
 import { FormContainer } from "@/components/form-container";
@@ -16,6 +17,7 @@ export function TradingForm() {
 
   return (
     <FormContainer footer={!showSwapForm ? <DisclaimerPanel /> : undefined}>
+      <OrderSubmissionRecovery />
       <div className={showSwapForm ? "block" : "hidden"}>
         <SwapBestTradeForm />
       </div>

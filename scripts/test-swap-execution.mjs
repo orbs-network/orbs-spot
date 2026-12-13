@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createClient } from "@orbs-network/spot-ui";
-import { createSwapExecutor } from "../lib/swap/execution.ts";
+import { createSwapExecutor, SwapQuoteReapprovalRequiredError } from "../lib/swap/execution.ts";
 import { toBestTradeQuote } from "../lib/swap/quote-review.ts";
 
 const native = "0x" + "0".repeat(40);
@@ -16,7 +16,7 @@ const config = {
   order: { spender: contract, permitted: {}, witness: { chainid: 137, exchange: { adapter: contract }, input: {}, output: {} } },
 };
 
-async function setup(t, { initialAge = 0, walletDelay = 0, signDelay = 0, refreshed = {}, failRefresh = false } = {}) {
+async function setup(t, { initialAge = 0, walletDelay = 0, signDelay = 0, refreshed = {}, failRefresh = false, preparedMinimum } = {}) {
   t.mock.timers.enable({ apis: ["Date"], now: 1_900_000_000_000 });
   const calls = { wraps: 0, approvals: 0, refreshes: 0, signatures: [], posts: [] };
   t.mock.method(globalThis, "fetch", async (url, options) => {
@@ -42,6 +42,14 @@ async function setup(t, { initialAge = 0, walletDelay = 0, signDelay = 0, refres
   const input = {
     client: {
       ...client,
+      prepareSwap: async args => {
+        const prepared = await client.prepareSwap(args);
+        if (preparedMinimum !== undefined) {
+          // Even when the displayed quote is unchanged, the signable payload must match.
+          prepared.signingRequest.typedData.message.witness.output.limit = preparedMinimum;
+        }
+        return prepared;
+      },
       submitSwap: async (order, signature) => {
         assert.deepEqual(order, calls.signatures.at(-1).typedData.message);
         calls.posts.push(signature);
@@ -65,7 +73,7 @@ async function setup(t, { initialAge = 0, walletDelay = 0, signDelay = 0, refres
     },
     onPlan() {}, onStep() {}, onWrapped() {}, onApproved() {}, onSubmitted() {},
   };
-  return { execute: () => executor.execute(input), calls };
+  return { execute: (overrides = {}) => executor.execute({ ...input, ...overrides }), calls };
 }
 
 test("a quote exactly 60 seconds old after wrapping and approval submits without requoting", async t => {
@@ -78,12 +86,49 @@ test("a quote exactly 60 seconds old after wrapping and approval submits without
   assert.equal(Number(calls.signatures[0].typedData.message.deadline) * 1000, Date.now() + 180_000);
 });
 
-test("an older quote refreshes once for the fixed spend and signs the new lower minimum", async t => {
+test("a lower refreshed minimum requires explicit review before any signature or POST", async t => {
   const { execute, calls } = await setup(t, { walletDelay: 60_001, refreshed: { netAmountOut: "198", minimumAmountOut: "197" } });
-  await execute();
+  let reapproval;
+  await assert.rejects(execute(), error => {
+    if (!(error instanceof SwapQuoteReapprovalRequiredError)) return false;
+    assert.equal(error.previousMinimum, "198");
+    assert.equal(error.quote.minAmountOut, "197");
+    assert.equal(error.quote.inAmount, "100");
+    reapproval = error.quote;
+    return true;
+  });
   assert.equal(calls.refreshes, 1);
+  assert.deepEqual(calls.signatures, []);
+  assert.deepEqual(calls.posts, []);
+
+  // The app calls the executor again only after the user confirms this quote.
+  await execute({ quote: reapproval, reuseConfirmedWrap: true, reuseConfirmedApproval: true });
+  assert.equal(calls.wraps, 1);
+  assert.equal(calls.approvals, 1);
   assert.deepEqual(calls.signatures.map(s => s.typedData.message.witness.output.limit), ["197"]);
   assert.deepEqual(calls.posts, ["0x01"]);
+});
+
+test("a fresh quote preserving or improving the minimum proceeds without a second confirmation", async t => {
+  const { execute, calls } = await setup(t, { walletDelay: 60_001, refreshed: { netAmountOut: "204", minimumAmountOut: "201" } });
+  await execute();
+  assert.equal(calls.refreshes, 1);
+  assert.deepEqual(calls.signatures.map(s => s.typedData.message.witness.output.limit), ["201"]);
+  assert.deepEqual(calls.posts, ["0x01"]);
+});
+
+test("if a prepared wrap cannot be reused, reapproval does not wrap a second time", async t => {
+  const { execute, calls } = await setup(t, { walletDelay: 60_001, refreshed: { netAmountOut: "198", minimumAmountOut: "197" } });
+  let reapproval;
+  await assert.rejects(execute(), error => {
+    reapproval = error.quote;
+    return error instanceof SwapQuoteReapprovalRequiredError;
+  });
+  await assert.rejects(execute({ quote: reapproval, reuseConfirmedWrap: true, reuseConfirmedApproval: true, getWrappedBalance: async () => "0" }), /Previously wrapped funds/);
+  assert.equal(calls.wraps, 1);
+  assert.equal(calls.approvals, 1);
+  assert.deepEqual(calls.signatures, []);
+  assert.deepEqual(calls.posts, []);
 });
 
 test("a quote already stale on entry refreshes only after approval", async t => {
@@ -113,5 +158,12 @@ test("a signature past the order deadline cannot be submitted", async t => {
   const { execute, calls } = await setup(t, { signDelay: 180_001 });
   await assert.rejects(execute(), /signed order expired/);
   assert.equal(calls.refreshes, 0);
+  assert.equal(calls.posts.length, 0);
+});
+
+test("a changed minimum in the final signing payload never reaches the wallet or the POST", async t => {
+  const { execute, calls } = await setup(t, { preparedMinimum: "197" });
+  await assert.rejects(execute(), /prepared swap minimum does not match/);
+  assert.equal(calls.signatures.length, 0);
   assert.equal(calls.posts.length, 0);
 });

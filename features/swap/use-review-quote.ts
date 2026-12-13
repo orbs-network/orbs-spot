@@ -27,11 +27,14 @@ export function useSwapReviewState() {
 export function useReviewQuote(): ReviewQuote {
   const current = useDerivedSwap();
   const reviewed = useBestTradeSwapStore(state => state.reviewedQuote);
+  const reapproval = useBestTradeSwapStore(state => state.quoteReapproval ? state.review : undefined);
   const snapshot = useContext(SwapReviewSnapshotContext);
   const quote = reviewed ?? current.trade;
-  return snapshot?.quote ?? { ...current, quote,
-    inputAmount: quote ? toAmountUI(quote.inAmount, current.inputCurrency?.decimals) : current.inputAmount,
+  const inputCurrency = reapproval?.inputCurrency ?? current.inputCurrency;
+  const outputCurrency = reapproval?.outputCurrency ?? current.outputCurrency;
+  return snapshot?.quote ?? { ...current, quote, inputCurrency, outputCurrency,
+    inputAmount: quote ? toAmountUI(quote.inAmount, inputCurrency?.decimals) : current.inputAmount,
     parsedInputAmount: quote?.inAmount ?? current.parsedInputAmount,
-    outputAmount: quote ? toAmountUI(quote.outAmount, current.outputCurrency?.decimals) : current.outputAmount,
+    outputAmount: quote ? toAmountUI(quote.outAmount, outputCurrency?.decimals) : current.outputAmount,
   };
 }

@@ -1,4 +1,5 @@
 import { maxUint256 } from "viem";
+import type { SubmitWithRecovery } from "./submission-recovery.ts";
 import { confirmWalletRead } from "./confirm-wallet-read.ts";
 import { isNativeAddress } from "./token-utils.ts";
 import { isUserRejectedError } from "./wallet-errors.ts";
@@ -32,6 +33,7 @@ export enum ExecutionPhase {
   APPROVING = "approving",
   SIGNING = "signing",
   SUBMITTING = "submitting",
+  UNCONFIRMED = "unconfirmed",
   SUCCESS = "success",
   FAILED = "failed",
   REJECTED = "rejected",
@@ -76,6 +78,7 @@ export interface SubmitOrderInput {
   inputToken: Token;
   outputToken: Token;
   wrappedNativeToken?: Token;
+  submitWithRecovery?: SubmitWithRecovery;
 }
 
 /** One executor per host order form. No React, providers, hooks, or wallet-library dependency. */
@@ -111,7 +114,7 @@ export function createOrderExecutor(
     const form = structuredClone(input.form);
     const native = isNativeAddress(inputToken.address);
     const token = native ? wrappedNativeToken : inputToken;
-    let submitting = false;
+
     snapshot = {
       phase: ExecutionPhase.PREPARING,
       status: ExecutionStatus.LOADING,
@@ -186,10 +189,10 @@ export function createOrderExecutor(
       const signature = await wallet.signOrder(prepared.signingRequest);
       publish({ phase: ExecutionPhase.SUBMITTING });
       await wallet.assertContext(account, client.chainId);
-      submitting = true;
       // 5. Submit the same prepared order and signature. Recalculating here
       // would change the signed values and invalidate the signature.
-      const order = await client.submitOrder(prepared.order, signature);
+      const send = () => client.submitOrder(prepared.order, signature);
+      const order = await (input.submitWithRecovery ? input.submitWithRecovery(prepared.order, send) : send());
       publish({
         phase: ExecutionPhase.SUCCESS,
         status: ExecutionStatus.SUCCESS,
@@ -197,20 +200,14 @@ export function createOrderExecutor(
       });
       return order;
     } catch (error) {
-      const rejected = !submitting && isUserRejectedError(error);
+      const unconfirmed = error instanceof Error && error.name === "SubmissionUnconfirmedError";
+      const rejected = !unconfirmed && snapshot.phase !== ExecutionPhase.SUBMITTING && isUserRejectedError(error);
       const message = error instanceof Error ? error.message : String(error);
-      // A lost HTTP response does not prove that submission failed on the server.
-      // Surface that ambiguity so the caller checks history before resubmitting.
-      const parsed = {
-        message: submitting
-          ? `${message}. Check order history before retrying; the order may have been accepted.`
-          : message,
-      };
       publish({
         failedPhase: snapshot.phase,
-        phase: rejected ? ExecutionPhase.REJECTED : ExecutionPhase.FAILED,
-        status: rejected ? undefined : ExecutionStatus.FAILED,
-        error: rejected ? undefined : parsed,
+        phase: unconfirmed ? ExecutionPhase.UNCONFIRMED : rejected ? ExecutionPhase.REJECTED : ExecutionPhase.FAILED,
+        status: rejected || unconfirmed ? undefined : ExecutionStatus.FAILED,
+        error: rejected ? undefined : { message },
       });
       throw error;
     } finally {

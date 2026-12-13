@@ -1,5 +1,6 @@
 "use client";
 
+import { assertSubmissionCanStart, createRecoverableSubmit } from "@/lib/spot/submission-recovery";
 import { getSpotApiUrl } from "@/lib/spot/api";
 import { useRecentOrder } from "@/lib/spot/recent-order";
 import { trackFunnel } from "@/lib/funnel-analytics";
@@ -50,9 +51,10 @@ const submissions = createOrderSubmissionManager((execution) =>
 // Preflight errors occur before the executor publishes a phase snapshot.
 class SubmissionPreflightError extends Error {}
 
-type SubmissionView = "review" | "preparing" | "progress" | "success" | "failed";
+type SubmissionView = "review" | "preparing" | "progress" | "success" | "failed" | "unconfirmed";
 
 export function getOrderSubmissionView(snapshot: ExecutionSnapshot): SubmissionView {
+  if (snapshot.phase === ExecutionPhase.UNCONFIRMED) return "unconfirmed";
   if (snapshot.status === ExecutionStatus.SUCCESS) return "success";
   if (snapshot.status === ExecutionStatus.FAILED || snapshot.error) return "failed";
   if (snapshot.status === ExecutionStatus.LOADING && snapshot.phase !== ExecutionPhase.REJECTED) {
@@ -108,7 +110,6 @@ export function useOrderExecution() {
       let submission: ReturnType<typeof submissions.start> | undefined;
       let toastId: string | undefined;
       let executionError: string | undefined;
-      let failedPhase: ExecutionPhase | undefined;
       let lastWalletStep: "wrap" | "approve" | "sign" | undefined;
       let confirmedWrappedSymbol: string | undefined;
       let wrapTxHash: string | undefined;
@@ -178,6 +179,9 @@ export function useOrderExecution() {
             "Resolve the order inputs before submitting.",
           );
 
+        const submissionScope = { account: address, chainId, partner: executionClient.partner, apiUrl: executionClient.apiUrl };
+        try { assertSubmissionCanStart(submissionScope); }
+        catch (error) { throw new SubmissionPreflightError(error instanceof Error ? error.message : String(error)); }
         releaseWallet = acquireSubmissionLock();
         submission = submissions.start();
         const currentSubmission = submission;
@@ -230,7 +234,6 @@ export function useOrderExecution() {
             if (!confirmedWrappedSymbol && !wrapTxHash && !approvalTxHash) submissionToast.publish(() => toast.dismiss(currentToastId));
           } else if (execution.error) {
             executionError = execution.error.message;
-            failedPhase = execution.failedPhase;
           }
         });
         // Capture the form and wallet scope once, before the first wallet request.
@@ -255,6 +258,7 @@ export function useOrderExecution() {
           inputToken,
           outputToken,
           wrappedNativeToken,
+          submitWithRecovery: createRecoverableSubmit(submissionScope, "advanced"),
         });
         trackFunnel({ name: "submission_succeeded", product: "advanced" });
         useRecentOrder.getState().add({ ...order, apiUrl: executionClient.apiUrl });
@@ -268,7 +272,8 @@ export function useOrderExecution() {
         // A refresh failure must not turn an accepted order into a failed submission.
         void invalidateOrderQueries(queryClient, { partner: executionClient.partner, apiUrl: executionClient.apiUrl, chainId, account: address }).catch(() => undefined);
       } catch (error) {
-        trackFunnel({ name: failedPhase === ExecutionPhase.SUBMITTING ? "submission_unconfirmed" : "submission_failed", product: "advanced" });
+        const unconfirmed = error instanceof Error && error.name === "SubmissionUnconfirmedError";
+        trackFunnel({ name: unconfirmed ? "submission_unconfirmed" : "submission_failed", product: "advanced" });
         const wrappedGuidance = confirmedWrappedSymbol
           ? `Your input was wrapped to ${confirmedWrappedSymbol}. Select ${confirmedWrappedSymbol} for your next order.`
           : undefined;
@@ -287,8 +292,9 @@ export function useOrderExecution() {
           return;
         }
         const message = executionError ?? (error instanceof Error ? error.message : String(error));
-        publishPreview("Order submission failed", "error", wrappedGuidance ? `${message} ${wrappedGuidance}` : message);
-        submissionToast.publish(() => toast.error("Order submission failed", {
+        const title = unconfirmed ? "Order submission unconfirmed" : "Order submission failed";
+        publishPreview(title, "error", wrappedGuidance ? `${message} ${wrappedGuidance}` : message);
+        submissionToast.publish(() => toast.error(title, {
           id: toastId,
           description: toastDetails(wrappedGuidance ? `${message} ${wrappedGuidance}` : message),
           duration: wrappedGuidance ? 20_000 : 8_000,
