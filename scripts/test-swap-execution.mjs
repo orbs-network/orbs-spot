@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createClient } from "@orbs-network/spot-ui";
+import { createClient, isQuoteFresh, SpotError } from "@orbs-network/spot-ui";
 import { createSwapExecutor, SwapQuoteReapprovalRequiredError } from "../lib/swap/execution.ts";
 import { toBestTradeQuote } from "../lib/swap/quote-review.ts";
+import { formatSpotSwapSdkFlow, formatSpotSwapSdkStep } from "../features/developer-tools/snippets/sdk-flow-examples.ts";
+import ts from "typescript";
 
 const native = "0x" + "0".repeat(40);
 const account = "0x" + "a".repeat(40);
@@ -16,7 +18,7 @@ const config = {
   order: { spender: contract, permitted: {}, witness: { chainid: 137, exchange: { adapter: contract }, input: {}, output: {} } },
 };
 
-async function setup(t, { initialAge = 0, walletDelay = 0, signDelay = 0, refreshed = {}, failRefresh = false, preparedMinimum } = {}) {
+async function setup(t, { initialAge = 0, walletDelay = 0, signDelay = 0, refreshed = {}, failRefresh = false, preparedMinimum, preparedInput, prepareDelay = 0, finalWalletDelay = 0 } = {}) {
   t.mock.timers.enable({ apis: ["Date"], now: 1_900_000_000_000 });
   const calls = { wraps: 0, approvals: 0, refreshes: 0, signatures: [], posts: [] };
   t.mock.method(globalThis, "fetch", async (url, options) => {
@@ -36,6 +38,7 @@ async function setup(t, { initialAge = 0, walletDelay = 0, signDelay = 0, refres
     return Response.json(config);
   });
   const client = await createClient("external", 137, { disableAnalytics: true });
+  let preparedOnce = false;
   let allowanceReads = 0;
   let balanceReads = 0;
   const executor = createSwapExecutor({ allowanceRetryDelayMillis: 0, settle: async ({ order }) => order });
@@ -48,6 +51,9 @@ async function setup(t, { initialAge = 0, walletDelay = 0, signDelay = 0, refres
           // Even when the displayed quote is unchanged, the signable payload must match.
           prepared.signingRequest.typedData.message.witness.output.limit = preparedMinimum;
         }
+        if (preparedInput !== undefined) prepared.signingRequest.typedData.message.witness.input.amount = preparedInput;
+        t.mock.timers.tick(prepareDelay);
+        preparedOnce = true;
         return prepared;
       },
       submitSwap: async (order, signature) => {
@@ -58,7 +64,9 @@ async function setup(t, { initialAge = 0, walletDelay = 0, signDelay = 0, refres
     },
     intent: { account, chainId: 137, inputToken, originalInputToken: native, outputToken, amount: "100", native: true },
     quote: toBestTradeQuote({ ...quote(), requestedOutAmount: "198", receivedAt: Date.now() - initialAge }, native),
-    assertWallet: async () => {},
+    assertWallet: async () => {
+      if (preparedOnce && calls.signatures.length === 0) t.mock.timers.tick(finalWalletDelay);
+    },
     hasInputBalance: async () => true,
     // Confirmed receipts can precede the RPC's latest allowance and balance.
     hasAllowance: async () => calls.approvals > 0 && ++allowanceReads > 4,
@@ -166,4 +174,97 @@ test("a changed minimum in the final signing payload never reaches the wallet or
   await assert.rejects(execute(), /prepared swap minimum does not match/);
   assert.equal(calls.signatures.length, 0);
   assert.equal(calls.posts.length, 0);
+});
+
+test("a quote aging during preparation or the last wallet context read never reaches signing", async t => {
+  for (const timing of [{ prepareDelay: 2 }, { finalWalletDelay: 2 }]) {
+    t.mock.timers.reset();
+    const { execute, calls } = await setup(t, { initialAge: 59_999, ...timing });
+    await assert.rejects(execute(), /prepared quote expired before signing/);
+    assert.equal(calls.refreshes, 0, "do not silently refresh and sign a second payload");
+    assert.equal(calls.signatures.length, 0);
+    assert.equal(calls.posts.length, 0);
+  }
+});
+
+test("a changed spend in the prepared signature is rejected", async t => {
+  const { execute, calls } = await setup(t, { preparedInput: "101" });
+  await assert.rejects(execute(), /does not match the reviewed swap/);
+  assert.equal(calls.signatures.length, 0);
+  assert.equal(calls.posts.length, 0);
+});
+
+test("a signed order aging while the journal prepares to send is rejected before POST", async t => {
+  const { execute, calls } = await setup(t);
+  await assert.rejects(execute({
+    submitWithRecovery: async (_order, send) => {
+      t.mock.timers.tick(180_000);
+      return send();
+    },
+  }), error => error.code === "ORDER_EXPIRED");
+  assert.equal(calls.signatures.length, 1);
+  assert.equal(calls.posts.length, 0);
+});
+
+// Evaluate the actual generated sign step with only mocked wallets and quote reads.
+function generatedSignStep(deps) {
+  const source = `async ({ quote, client, request, account, input, assertQuoteValue,
+    assertContext, walletClient, isQuoteFresh, SwapQuoteReapprovalRequired }) => {
+    ${formatSpotSwapSdkStep("sign")}
+    return signature;
+  }`;
+  const { outputText, diagnostics } = ts.transpileModule(source, { reportDiagnostics: true,
+    compilerOptions: { target: ts.ScriptTarget.ES2022 } });
+  assert.deepEqual(diagnostics, []);
+  return new Function(`return (${outputText.trim().replace(/;$/, "")});`)()({
+    request, account, input: {}, assertQuoteValue() {}, isQuoteFresh,
+    SwapQuoteReapprovalRequired: SwapQuoteReapprovalRequiredError,
+    ...deps,
+  });
+}
+
+test("generated sign step stops on a lower minimum or an exact prepared quote aging after preparation", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_900_000_000_000 });
+  let signatures = 0;
+  const walletClient = { signTypedData: async () => { signatures++; } };
+  await assert.rejects(generatedSignStep({
+    quote: { ...quote(), receivedAt: Date.now() - 60_001 },
+    client: { getQuote: async () => ({ ...quote(), minimumAmountOut: "197" }) },
+    walletClient,
+  }), error => error.previousMinimum === "198" && error.quote.minimumAmountOut === "197");
+  const selected = { ...quote(), receivedAt: Date.now() - 59_999 };
+  await assert.rejects(generatedSignStep({
+    quote: selected,
+    client: { prepareSwap: async () => ({ quote: selected }) },
+    assertContext: async () => { t.mock.timers.tick(2); },
+    walletClient,
+  }), /prepared quote expired/);
+  assert.equal(signatures, 0);
+});
+
+test("generated flow requires a journal guard, and the shared submission step does not POST on expiry", async t => {
+  const flow = formatSpotSwapSdkFlow();
+  assert.match(flow, /submissionJournal: SubmissionJournal/);
+  assert.match(flow, /assertCanSubmit\(scope\)/);
+  const swap = formatSpotSwapSdkStep("swap");
+  assert.match(swap, /submissionJournal.submitOnce\(scope, prepared.order/);
+  t.mock.timers.enable({ apis: ["Date"], now: 1_900_000_000_000 });
+  const source = `async ({ input, scope, prepared, SpotError, client }) => {
+    const signature = "0xmocked";
+    ${swap}
+  }`;
+  const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022 } });
+  const run = new Function(`return (${outputText.trim().replace(/;$/, "")});`)();
+  let sends = 0;
+  await assert.rejects(run({
+    input: { submissionJournal: { submitOnce: async (_scope, _intent, send) => {
+      t.mock.timers.tick(1_000);
+      return send();
+    } } },
+    scope: {},
+    prepared: { order: { deadline: String(Date.now() / 1_000 + 1) } },
+    SpotError,
+    client: { submitSwap() { sends++; } },
+  }), error => error.code === "ORDER_EXPIRED");
+  assert.equal(sends, 0);
 });

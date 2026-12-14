@@ -275,15 +275,43 @@ const SWAP_APPROVAL_CODE = `async function approveTokenIfNeeded(token: Address, 
   throw new Error("Approval is not available. Check allowance before retrying.");
 }`;
 
-const SWAP_SIGN_CODE = `// Refresh the fixed spend only if the quote is older than 60 seconds.
-if (Date.now() - quote.receivedAt > 60_000) {
-  quote = await client.getQuote({ ...request, user: account, signal: input.signal });
+const SWAP_SIGN_CODE = `// Requote the same spend only before signing. Never weaken the approved minimum.
+const reviewedMinimum = quote.minimumAmountOut;
+const needsRefresh = !isQuoteFresh(quote, 60_000);
+if (needsRefresh) quote = await client.getQuote({ ...request, user: account, signal: input.signal });
+function assertSigningQuote(candidate: SwapQuote) {
+  const next = candidate.request;
+  if (next.inAmount !== request.inAmount || next.chainId !== request.chainId ||
+      next.partner !== request.partner || next.slippage !== request.slippage ||
+      next.user.toLowerCase() !== (needsRefresh ? account : request.user).toLowerCase() ||
+      next.inToken.toLowerCase() !== request.inToken.toLowerCase() ||
+      next.outToken.toLowerCase() !== request.outToken.toLowerCase() ||
+      !/^\\d+$/.test(candidate.minimumAmountOut) || !/^\\d+$/.test(candidate.netAmountOut) ||
+      BigInt(candidate.minimumAmountOut) <= BigInt(0) || BigInt(candidate.minimumAmountOut) > BigInt(candidate.netAmountOut)) {
+    throw new Error("The new quote does not match the reviewed swap");
+  }
+  if (BigInt(candidate.minimumAmountOut) < BigInt(reviewedMinimum)) {
+    // Show the old and new minimum in the host UI and require a new confirmation.
+    throw new SwapQuoteReapprovalRequired(reviewedMinimum, candidate);
+  }
 }
+assertSigningQuote(quote);
 assertQuoteValue(quote);
 const prepared = await client.prepareSwap({ quote, account, signal: input.signal });
 await assertContext();
-// The SDK signs this minimum unchanged, the reviewed quote slippage in basis points, and a three-minute expiration.
+// Preparation and wallet-context checks can take long enough to age the exact quote.
+if (prepared.quote.receivedAt !== quote.receivedAt || !isQuoteFresh(prepared.quote, 60_000)) {
+  throw new Error("The prepared quote expired. Review a fresh quote before signing.");
+}
+assertSigningQuote(prepared.quote);
 const { signerAddress, typedData } = prepared.signingRequest;
+if (prepared.quote.minimumAmountOut !== quote.minimumAmountOut ||
+    prepared.order.witness.input.amount !== request.inAmount ||
+    typedData.message.witness.input.amount !== request.inAmount ||
+    prepared.order.witness.output.limit !== quote.minimumAmountOut ||
+    typedData.message.witness.output.limit !== quote.minimumAmountOut) {
+  throw new Error("The prepared swap does not match the reviewed spend and minimum");
+}
 const signature = await walletClient.signTypedData({
   ...typedData,
   message: { ...typedData.message },
@@ -291,8 +319,20 @@ const signature = await walletClient.signTypedData({
 });`;
 
 const SWAP_SUBMIT_CODE = `// Submission accepts an order; it does not confirm a fill.
-// Submit this exact prepared order and its original wallet signature only once.
-const order = await client.submitSwap(prepared.order, signature, { signal: input.signal });
+function assertSignedDeadline() {
+  const seconds = Number(prepared.order.deadline);
+  if (!Number.isSafeInteger(seconds) || seconds <= 0 || Date.now() >= seconds * 1_000) {
+    throw new SpotError("ORDER_EXPIRED", "The signed order expired. Review and sign a new order.");
+  }
+}
+assertSignedDeadline();
+// Persist the exact intent fingerprint before invoking send; never persist the signature.
+const order = await input.submissionJournal.submitOnce(scope, prepared.order, () => {
+  input.signal?.throwIfAborted();
+  assertSignedDeadline();
+  // Once sent, allow the response to confirm acceptance even if local tracking stops.
+  return client.submitSwap(prepared.order, signature);
+});
 // Retain order.id for history/reconciliation if tracking stops or times out.
 const completed = await waitForSwap(client, order, input.signal);
 return completed;`;
@@ -308,8 +348,8 @@ export function formatSpotSwapSdkFlow(data: JsonContainer = {}): string {
 // Keep the same token pair and freeze the returned quote.request.inAmount as the reviewed spend.
 // Implement pauseQuotes/resumeQuotes using your host UI.
 // Call swapFlow only from an explicit user action; it waits for a completed fill.
-// For persisted recovery, follow lib/swap/activity.ts in the reference app.
-import { createClient, getTokenUsd, OrderStatus, Partners, type Order, type SpotClient, type SwapQuote } from "@orbs-network/spot-ui";
+// Use a durable submission journal; see lib/spot/submission-recovery.ts in the reference app.
+import { createClient, getTokenUsd, isQuoteFresh, OrderStatus, Partners, SpotError, type Order, type SpotClient, type SwapQuote } from "@orbs-network/spot-ui";
 import BN from "bignumber.js";
 import { createPublicClient, createWalletClient, custom, erc20Abi, http, maxUint256, parseAbi, type Address, type EIP1193Provider, type Hash } from "viem";
 import * as chains from "viem/chains";
@@ -335,6 +375,22 @@ function getClient() {
 }
 let busy = false;
 
+type SubmissionScope = { account: Address; chainId: number; partner: Partners; apiUrl: string };
+type SubmissionJournal = {
+  // Must block while this wallet/chain/partner/API has an unresolved intent, even after reload.
+  assertCanSubmit(scope: SubmissionScope): void;
+  // Persist a fingerprint before calling send exactly once. Retain it on ambiguous failures.
+  // Clear only after matching acceptance or a definitive pre-POST failure (e.g. ORDER_EXPIRED).
+  // A history miss is not proof of failure. Reconcile without replaying or storing signatures.
+  submitOnce(scope: SubmissionScope, order: Parameters<SpotClient["submitSwap"]>[0], send: () => Promise<Order>): Promise<Order>;
+};
+
+export class SwapQuoteReapprovalRequired extends Error {
+  constructor(readonly previousMinimum: string, readonly quote: SwapQuote) {
+    super("Minimum received decreased. Review and confirm the new quote.");
+  }
+}
+
 export type SwapInput = {
   quote: SwapQuote; // Input or output-target quote; display its minimum unchanged in host review.
   sourceToken: Address;
@@ -343,15 +399,18 @@ export type SwapInput = {
   signal?: AbortSignal; // Abort on unmount, account/chain change, or cancellation.
   pauseQuotes(): Promise<void>; // Pause polling and cancel in-flight quote requests.
   resumeQuotes(): void;
+  submissionJournal: SubmissionJournal;
 };
 
 export async function swapFlow(account: Address, input: SwapInput) {
   if (busy) throw new Error("A swap is already being submitted");
   busy = true; // Retain the lock through settlement, including wallet prompts.
   try {
+    let quote = structuredClone(input.quote);
     await input.pauseQuotes();
     const client = await getClient();
-    let quote = input.quote;
+    const scope = { account, chainId: client.chainId, partner: client.partner, apiUrl: client.apiUrl };
+    input.submissionJournal.assertCanSubmit(scope);
     const request = quote.request;
     async function assertContext() {
       input.signal?.throwIfAborted();
@@ -421,7 +480,7 @@ ${SWAP_APPROVAL_CODE}
 
 ${SWAP_SETTLEMENT_CODE}
 
-// A failed submit response can leave acceptance uncertain. Reconcile order history before retrying.
+// Reconcile any unresolved journal entry by exact intent in the original account history.
 `;
 }
 

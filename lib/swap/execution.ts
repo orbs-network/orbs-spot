@@ -1,6 +1,6 @@
 import type { SubmitWithRecovery } from "../spot/submission-recovery.ts";
 import { confirmWalletRead } from "../spot/confirm-wallet-read.ts";
-import { assertPreparedSwapMinimum, getSwapSigningQuote, needsSwapQuoteReapproval } from "./quote-review.ts";
+import { assertPreparedSwapFresh, assertSignedSwapDeadline, getSwapSigningQuote, needsSwapQuoteReapproval } from "./quote-review.ts";
 import {
   type Order,
   type OrderSigningRequest,
@@ -217,21 +217,20 @@ export function createSwapExecutor({
         throw new SwapQuoteReapprovalRequiredError(reviewedQuote.minAmountOut, signingQuote);
       }
       const prepared = await client.prepareSwap({ quote: signingQuote.originalQuote, account: intent.account, signal });
-      assertPreparedSwapMinimum(prepared, signingQuote);
       await assertWallet();
       input.onStep("SWAP", index);
       checkActive();
+      assertPreparedSwapFresh(prepared, signingQuote);
       const signature = await input.sign(prepared.signingRequest, signingQuote);
       await assertSpendBalance();
       await assertWallet();
-      if (Date.now() > Number(prepared.order.deadline) * 1000) {
-        throw new Error("The signed order expired. Return to review and sign a new order.");
-      }
+      assertSignedSwapDeadline(prepared.order);
       checkActive();
       const send = () => {
         // Persist recovery first; only then release the review and POST.
         input.onSubmitting?.();
         checkActive();
+        assertSignedSwapDeadline(prepared.order);
         submitted = true;
         wrappedKey = undefined;
         release();

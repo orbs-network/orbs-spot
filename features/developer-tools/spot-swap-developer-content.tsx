@@ -2,7 +2,7 @@
 
 import { createRecoverableSubmit, SubmissionUnconfirmedError } from "@/lib/spot/submission-recovery";
 import { confirmWalletRead } from "@/lib/spot/confirm-wallet-read";
-import { assertPreparedSwapMinimum, getSwapSigningQuote, needsSwapQuoteReapproval, toBestTradeQuote } from "@/lib/swap/quote-review";
+import { assertPreparedSwapFresh, assertSignedSwapDeadline, getSwapSigningQuote, needsSwapQuoteReapproval, PreparedSwapQuoteExpiredError, toBestTradeQuote } from "@/lib/swap/quote-review";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Order, PreparedSwap } from "@orbs-network/spot-ui";
@@ -378,8 +378,8 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
           const valueError = getQuoteValueError(signingQuote, inputCurrency?.decimals, quoteUsd.inputTokenUsdPrice);
           if (valueError) throw new Error(valueError);
           const nextPrepared = await client.prepareSwap({ quote: signingQuote.originalQuote, account, signal });
-          assertPreparedSwapMinimum(nextPrepared, signingQuote);
           await assertContext();
+          assertPreparedSwapFresh(nextPrepared, signingQuote);
           setExecutionQuote(signingQuote);
           setPrepared(nextPrepared);
           if (needsSwapQuoteReapproval(selected, signingQuote)) {
@@ -402,14 +402,13 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
             await assertContext();
             await assertBalance(true);
             signal.throwIfAborted();
-            if (Date.now() > Number(prepared.order.deadline) * 1000) {
-              returnToSigning();
-              throw new Error("The signed order expired. Sign a new order to continue.");
-            }
+            try { assertSignedSwapDeadline(prepared.order); }
+            catch (error) { returnToSigning(); throw error; }
             const submit = createRecoverableSubmit({ account, chainId, partner: client.partner, apiUrl: client.apiUrl }, "swap");
             try {
               order = await submit(prepared.order, () => {
                 signal.throwIfAborted();
+                assertSignedSwapDeadline(prepared.order);
                 submittedRef.current = true;
                 return client.submitSwap(prepared.order, signature);
               }, accepted => useSwapActivity.getState().add({ kind: "spot", orderId: accepted.id, order: accepted,
@@ -461,6 +460,13 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
           && (currentSubmission.apiUrl ?? DEFAULT_SPOT_API_URL) === client?.apiUrl) {
           useBestTradeSwapStore.getState().updateStore({ status: SwapStatus.FAILED, apiUrl: client?.apiUrl, isAwaitingWallet: false,
             error: { message: getErrorMessage(error) } });
+        }
+        if (error instanceof PreparedSwapQuoteExpiredError) {
+          setNavigation({ history: ["flow"], viewedIndex: 0 });
+          setExecutionQuote(undefined);
+          setReviewedQuote(undefined);
+          setPrepared(undefined);
+          setQuoteChange(undefined);
         }
         stopSession();
         throw error;
