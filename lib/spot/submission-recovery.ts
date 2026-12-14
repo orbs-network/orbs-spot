@@ -1,9 +1,9 @@
-import { SpotError, type Order, type Partners, type SpotClient, type Token } from "@orbs-network/spot-ui";
+import { SpotError, type Order, type SpotClient, type Token } from "@orbs-network/spot-ui";
 import { keccak256, toHex } from "viem";
 import { DEFAULT_SPOT_API_URL, DEV_SPOT_API_URL, PROD_V1_SPOT_API_URL } from "./api.ts";
 
 type PreparedOrder = Parameters<SpotClient["submitOrder"]>[0];
-export type SubmissionScope = { account: string; chainId: number; partner: Partners; apiUrl: string };
+export type SubmissionScope = { account: string; chainId: number; partner: string; apiUrl: string };
 export type SubmissionKind = "swap" | "advanced";
 export type PendingSubmission = SubmissionScope & {
   fingerprint: string; kind: SubmissionKind; createdAt: number; deadline: number;

@@ -4,7 +4,6 @@ import {
   OrderStatus,
   type Order,
   type Token,
-  type Partners,
 } from "@orbs-network/spot-ui";
 import {
   useQuery,
@@ -111,7 +110,7 @@ export function useHistoryNotifications(orders?: Order[], { notify = true, refre
 interface CancellationInput {
   order?: HistoryOrder;
   address?: string;
-  partner: Partners;
+  partner: string;
   apiUrl: string;
   wallet: SpotWalletPort;
   toastId: string;
@@ -137,7 +136,7 @@ function cancellationNotification(title: string, preview: SubmissionPreview | un
   };
 }
 
-export function useCancelOrder(order?: HistoryOrder, partnerOverride?: Partners, apiUrlOverride?: string) {
+export function useCancelOrder(order?: HistoryOrder, partnerOverride?: string, apiUrlOverride?: string) {
   const { partner: selectedPartner } = useSpotPartner();
   const partner = partnerOverride ?? selectedPartner;
   const selectedApiUrl = useSpotApiUrl();

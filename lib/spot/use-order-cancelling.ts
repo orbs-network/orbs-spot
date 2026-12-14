@@ -1,14 +1,14 @@
 "use client";
 
 import { useMutationState } from "@tanstack/react-query";
-import { OrderStatus, type Order, type Partners } from "@orbs-network/spot-ui";
+import { OrderStatus, type Order } from "@orbs-network/spot-ui";
 import { spotKeys } from "./queries";
 import { useSpotPartner } from "@/lib/hooks/use-spot-partner";
 import { useSpotApiUrl } from "@/lib/hooks/use-spot-api-url";
 import type { HistoryOrder } from "./order-tokens";
 
 /** Cancellation stays pending through the write and its history refresh. */
-export function useOrderCancelling(order?: HistoryOrder, partnerOverride?: Partners, apiUrlOverride?: string) {
+export function useOrderCancelling(order?: HistoryOrder, partnerOverride?: string, apiUrlOverride?: string) {
   const { partner: selectedPartner } = useSpotPartner();
   const partner = partnerOverride ?? selectedPartner;
   const selectedApiUrl = useSpotApiUrl();

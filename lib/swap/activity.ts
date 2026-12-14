@@ -2,7 +2,7 @@
 
 import { OrderSettlementError } from "./settlement.ts";
 
-import { OrderStatus, type Partners, type Order, type Token } from "@orbs-network/spot-ui";
+import { OrderStatus, type Order, type Token } from "@orbs-network/spot-ui";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DEFAULT_SPOT_API_URL, DEV_SPOT_API_URL, PROD_V1_SPOT_API_URL } from "../spot/api.ts";
@@ -17,7 +17,7 @@ type ActivityDetails = {
   inputToken?: Token;
   outputToken?: Token;
   outputAmount?: string;
-  partner?: Partners;
+  partner?: string;
   createdAt: number;
 };
 

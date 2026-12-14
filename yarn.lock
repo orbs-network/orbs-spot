@@ -929,10 +929,10 @@
   resolved "https://registry.yarnpkg.com/@nolyfill/is-core-module/-/is-core-module-1.0.39.tgz#3dc35ba0f1e66b403c00b39344f870298ebb1c8e"
   integrity sha512-nn5ozdjYQpUCZlWGuxcJY/KpxkWQs4DcbMCmKojjyrYDEAGy4Ce19NN4v5MduafTwJlbKc99UA8YhSVqq9yPZA==
 
-"@orbs-network/spot-ui@2.2.14":
-  version "2.2.14"
-  resolved "https://registry.npmjs.org/@orbs-network/spot-ui/-/spot-ui-2.2.14.tgz#31b075a2b863ef38731d4d033659fca18577b48d"
-  integrity sha512-d/0URibFWv2IrJbtAWL2Z/9Ej4xfyfyfEKgGOriQTo5LLDJwzeqNdllFbJlJMwjkWtvV5pn5btyJWmjhA0wVYg==
+"@orbs-network/spot-ui@2.2.16":
+  version "2.2.16"
+  resolved "https://registry.npmjs.org/@orbs-network/spot-ui/-/spot-ui-2.2.16.tgz#a7eddd6e33169a73bc7b639f73b428c3bb837895"
+  integrity sha512-fF0JEfJKSxH0az3PMoJrHNC0xiHZq+HWnMjl8SrQh2l6zpBw71L4uwjlA0U54MJRV/HKhvzWfYlh9HGKWu60fA==
 
 "@paraswap/core@2.4.3":
   version "2.4.3"

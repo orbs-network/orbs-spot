@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { OrderStatus, type Order, type Partners } from "@orbs-network/spot-ui";
+import { OrderStatus, type Order } from "@orbs-network/spot-ui";
 import { replaceEqualDeep } from "@tanstack/react-query";
 
 type PreviewAsset = {
@@ -21,7 +21,7 @@ export type SubmissionPreview = {
   swapQuote?: { outputAmount: string; outputAmountUsd?: string };
   chainId: number;
   account?: string;
-  partner?: Partners;
+  partner?: string;
   apiUrl?: string;
   order?: Order;
   transactions?: { label: string; hash: string }[];
