@@ -171,7 +171,7 @@ const SwapSettings = () => {
       : effectiveSlippage === undefined
         ? "Automatic tolerance is selected before quoting."
         : `Current tolerance: ${formatInlinePercent(effectiveSlippage)}%.`}
-    {" "}Auto uses at least 1% for trades up to $100, and {formatInlinePercent(slippage || DEFAULT_SLIPPAGE)}% for larger trades or when pricing is unavailable. Enter a custom percentage to override it.
+    {" "}Auto uses at least 1.5% below $100, at least 1% at exactly $100, and {formatInlinePercent(slippage || DEFAULT_SLIPPAGE)}% for larger trades or when pricing is unavailable. Enter a custom percentage to override it.
   </> : undefined;
 
   return (

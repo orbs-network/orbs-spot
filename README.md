@@ -123,7 +123,7 @@ Configure deployment for your own fork and hosting project.
 The swap form accepts an input amount or a receive target. Output entry calls
 `client.getQuote({ inToken, outToken, outAmount, user, slippage })` for the same pair.
 Review the returned `quote.request.inAmount` as the fixed spend before wallet actions.
-Before quoting, automatic slippage uses `getSwapSlippage` with the typed amount's USD value.
+Before quoting, automatic slippage uses `getSwapSlippage` with the typed amount's USD value and a 1.5% minimum for trades below $100.
 Selecting tokens starts cached USD-price queries before an amount is entered; quoting reuses those prices.
 The app owns this cache; each standalone SDK price call makes a fresh cancellable request.
 USD displays and minimum-value checks use those token prices rather than quote USD metadata.

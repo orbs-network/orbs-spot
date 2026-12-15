@@ -60,8 +60,9 @@ export function spotSwapSlippageQueryOptions(
       }
       signal.throwIfAborted();
       if (unitPriceUsd === undefined) return fallback;
-      const amountUsd = BN(rawAmount).shiftedBy(-tokenDecimals).times(unitPriceUsd).toFixed();
-      return getSwapSlippage({ amountUsd, slippage: baseline });
+      const amountUsd = BN(rawAmount).shiftedBy(-tokenDecimals).times(unitPriceUsd);
+      const slippage = amountUsd.gt(0) && amountUsd.lt(100) ? Math.max(baseline, 1.5) : baseline;
+      return getSwapSlippage({ amountUsd: amountUsd.toFixed(), slippage });
     },
     staleTime: 10_000,
     retry: false,

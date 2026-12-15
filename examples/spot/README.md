@@ -45,7 +45,8 @@ Quoting reuses the selected token's fresh cached price or an in-flight lookup in
 In automatic mode, read the typed side's
 unit price with standalone `getTokenUsd({ tokenAddress, chainId, signal })`,
 calculate the full USD total using token decimals and decimal arithmetic,
-then call `getSwapSlippage({ amountUsd, slippage: baseline })`. Use its `slippagePercent`
+then call `getSwapSlippage({ amountUsd, slippage })`. For positive totals below $100, pass
+`Math.max(baseline, 1.5)` as the slippage. Otherwise pass the baseline. Use its `slippagePercent`
 in the quote request. The playground waits up to 1.5 seconds for pricing and passes `undefined`
 for `amountUsd` after a failure or timeout; caller cancellation still stops quoting.
 Pricing uses the SDK's production service independently of the selected order backend.

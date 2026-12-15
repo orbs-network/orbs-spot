@@ -68,7 +68,7 @@ async function resolveSlippage(signal?: AbortSignal): Promise<number> {
   // Cache by chainId and lowercase token address for 30 seconds, then reuse that
   // fresh or in-flight result for quoting. This standalone example makes a fresh
   // price request each time; the SDK does not cache or share price requests.
-  let amountUsd: string | undefined;
+  let amountUsd: BN | undefined;
   if (new BN(slippagePolicy.rawAmount).gt(0)) {
     const waitController = new AbortController();
     const waitSignal = signal
@@ -80,7 +80,7 @@ async function resolveSlippage(signal?: AbortSignal): Promise<number> {
         signal: waitSignal,
       });
       amountUsd = new BN(slippagePolicy.rawAmount)
-        .shiftedBy(-slippagePolicy.tokenDecimals).times(unitPriceUsd).toFixed();
+        .shiftedBy(-slippagePolicy.tokenDecimals).times(unitPriceUsd);
     } catch {
       signal?.throwIfAborted(); // Price failure/timeout falls back; caller cancellation stops quoting.
     } finally {
@@ -89,7 +89,9 @@ async function resolveSlippage(signal?: AbortSignal): Promise<number> {
     }
   }
   signal?.throwIfAborted();
-  return getSwapSlippage({ amountUsd, slippage: slippagePolicy.baseline || 0.5 }).slippagePercent;
+  const baseline = slippagePolicy.baseline || 0.5;
+  const slippage = amountUsd?.gt(0) && amountUsd.lt(100) ? Math.max(baseline, 1.5) : baseline;
+  return getSwapSlippage({ amountUsd: amountUsd?.toFixed(), slippage }).slippagePercent;
 }
 
 export async function getSpotSwapQuote(signal?: AbortSignal): Promise<SwapQuote> {
@@ -161,7 +163,7 @@ const FIELD_EXPLANATIONS: Record<string, string> = {
   tokenDecimals: "Registry decimals for the typed token. Convert rawAmount with these decimals before multiplying by USD per whole token.",
   rawAmount: "Typed amount in token base units. Input entry uses input-token units; receive entry uses output-token units.",
   amountUsd: "Full-precision total USD value used by automatic slippage, calculated from raw amount, token decimals, and the SDK unit price. Missing pricing retains the baseline.",
-  slippagePercent: "Resolved percentage passed to the quote. Automatic trades worth $100 or less use at least 1%; larger or unpriced amounts retain the baseline.",
+  slippagePercent: "Resolved percentage passed to the quote. Automatic trades use at least 1.5% below $100 and at least 1% at exactly $100. Larger or unpriced amounts use the baseline.",
   request: "Frozen executable input identity retained with this quote. For an output target, inAmount is the server-resolved spend. It is not a signing payload.",
   inToken: "ERC-20 input address. Pass the wrapped native token address for native input.",
   outToken: "The token received by the signer when the swap fills. Keep the actual pair unchanged for output targets.",
