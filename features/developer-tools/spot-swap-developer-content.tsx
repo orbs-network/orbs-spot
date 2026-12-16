@@ -366,7 +366,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
         } else if (step === "sign") {
           if (!(await hasAllowance())) { setApprovalRequired(true); advanceToStep("approve"); return; }
           await assertContext();
-          const signingQuote = await getSwapSigningQuote(client, selected, signal);
+          const signingQuote = await getSwapSigningQuote(client, selected, { signal, confirmedUpdate: Boolean(quoteChange) });
           const refreshed = signingQuote.originalQuote.request;
           if (refreshed.chainId !== request.chainId || refreshed.partner !== request.partner
               || refreshed.user.toLowerCase() !== request.user.toLowerCase()

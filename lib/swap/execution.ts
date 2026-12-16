@@ -65,6 +65,7 @@ export type SwapExecutionStep = "WRAP" | "APPROVE" | "SWAP";
 export interface SwapExecution {
   intent: SwapIntent;
   quote: BestTradeQuote;
+  confirmedUpdate?: boolean;
   client: SpotClient;
   signal?: AbortSignal;
   /** A host can reserve wallet ownership before asynchronous configuration reads. */
@@ -210,7 +211,7 @@ export function createSwapExecutor({
       );
       await assertSpendBalance();
       await assertWallet();
-      const signingQuote = await getSwapSigningQuote(client, reviewedQuote, signal);
+      const signingQuote = await getSwapSigningQuote(client, reviewedQuote, { signal, confirmedUpdate: input.confirmedUpdate });
       checkActive();
       assertIdentity(signingQuote);
       if (needsSwapQuoteReapproval(reviewedQuote, signingQuote)) {

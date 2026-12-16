@@ -47,6 +47,7 @@ type SwapAttempt = {
   amount: string;
   signal: AbortSignal;
   releaseWalletLock: () => void;
+  confirmedUpdate: boolean;
   reuseConfirmedWrap?: boolean;
   reuseConfirmedApproval?: boolean;
   toasts: ReturnType<typeof createSwapToasts>;
@@ -133,6 +134,7 @@ export const useSwapBestTrade = () => {
           input: { address: inputCurrency.address, symbol: inputCurrency.symbol, decimals: inputCurrency.decimals, logoUrl: inputCurrency.logoUrl },
           output: { address: outputCurrency.address, symbol: outputCurrency.symbol, decimals: outputCurrency.decimals, logoUrl: outputCurrency.logoUrl },
         }),
+        confirmedUpdate: attempt.confirmedUpdate,
         reuseConfirmedWrap: attempt.reuseConfirmedWrap,
         reuseConfirmedApproval: attempt.reuseConfirmedApproval,
         intent: { account, chainId, amount, inputToken, originalInputToken: inputCurrency.address, outputToken: outputCurrency.address, native },
@@ -350,6 +352,7 @@ export const useSwapBestTrade = () => {
       id, toasts, progress: { review, wrapTxHash: reapproval ? state.wrapTxHash : undefined,
         confirmedWrappedInputAddress: reapproval ? state.confirmedWrappedInputAddress : undefined,
         approvalTxHash: reapproval ? state.approvalTxHash : undefined },
+      confirmedUpdate: Boolean(reapproval),
       reuseConfirmedWrap: reapproval?.confirmedWrap, reuseConfirmedApproval: reapproval?.confirmedApproval,
       releaseWalletLock, onSubmissionStarted });
   }, [account, chainId, apiUrl, inputCurrency, outputCurrency, partner, quoteUsd.inputTokenUsdPrice, quoteUsd.outputTokenUsdPrice, swapBestTrade, trade, updateStore]);

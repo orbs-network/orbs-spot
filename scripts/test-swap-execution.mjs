@@ -110,11 +110,20 @@ test("a lower refreshed minimum requires explicit review before any signature or
   assert.deepEqual(calls.posts, []);
 
   // The app calls the executor again only after the user confirms this quote.
-  await execute({ quote: reapproval, reuseConfirmedWrap: true, reuseConfirmedApproval: true });
+  await execute({ quote: reapproval, confirmedUpdate: true, reuseConfirmedWrap: true, reuseConfirmedApproval: true });
+  assert.equal(calls.refreshes, 1);
   assert.equal(calls.wraps, 1);
   assert.equal(calls.approvals, 1);
   assert.deepEqual(calls.signatures.map(s => s.typedData.message.witness.output.limit), ["197"]);
   assert.deepEqual(calls.posts, ["0x01"]);
+});
+
+test("an expired confirmed update returns to review without another quote or signature", async t => {
+  const { execute, calls } = await setup(t, { initialAge: 60_001 });
+  await assert.rejects(execute({ confirmedUpdate: true }), /quote expired before signing/i);
+  assert.equal(calls.refreshes, 0);
+  assert.deepEqual(calls.signatures, []);
+  assert.deepEqual(calls.posts, []);
 });
 
 test("a fresh quote preserving or improving the minimum proceeds without a second confirmation", async t => {

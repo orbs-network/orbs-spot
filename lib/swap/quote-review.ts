@@ -17,9 +17,10 @@ export function toBestTradeQuote(quote: SwapQuote, sourceToken = quote.request.i
 }
 
 /** Choose the fixed-input quote once, immediately before requesting a signature. */
-export async function getSwapSigningQuote(client: SpotClient, reviewed: BestTradeQuote, signal?: AbortSignal): Promise<BestTradeQuote> {
+export async function getSwapSigningQuote(client: SpotClient, reviewed: BestTradeQuote, { signal, confirmedUpdate = false }: { signal?: AbortSignal; confirmedUpdate?: boolean } = {}): Promise<BestTradeQuote> {
   signal?.throwIfAborted();
   if (isQuoteFresh(reviewed.originalQuote, 60_000)) return reviewed;
+  if (confirmedUpdate) throw new PreparedSwapQuoteExpiredError();
   const quote = await client.getQuote({ ...reviewed.originalQuote.request, signal });
   return toBestTradeQuote(quote, reviewed.inToken, client.apiUrl);
 }
