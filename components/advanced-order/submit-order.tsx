@@ -1,5 +1,4 @@
 "use client";
-import { trackFunnel } from "@/lib/funnel-analytics";
 import { useDeveloperMode } from "@/lib/hooks/use-developer-mode";
 import { LiveOrderFlowTrigger } from "@developer-tools";
 import { SubmitSwapButton } from "@/components/submit-swap-button";
@@ -54,7 +53,6 @@ export function SubmitOrder() {
   }, [phase, returnToReview]);
 
   function openReview() {
-    trackFunnel({ name: "review_opened", product: "advanced" });
     if (!isSubmitting) returnToReview();
     setClosingSnapshot(null);
     setOpen(true);

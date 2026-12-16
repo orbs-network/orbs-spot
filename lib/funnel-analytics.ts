@@ -2,10 +2,9 @@ import { isDeveloperPlaygroundPath } from "./developer-routes";
 
 /** Host events contain no wallet addresses, token amounts, or signed data. */
 export type FunnelEvent = {
-  name: "wallet_connect_requested" | "review_opened" | "submit_requested" | "wallet_step_requested" | "submission_succeeded" | "submission_failed" | "submission_unconfirmed" | "order_filled" | "settlement_failed" | "settlement_unconfirmed";
-  product: "swap" | "advanced";
+  name: "submit_requested" | "wallet_step_requested" | "submission_succeeded" | "submission_failed" | "submission_unconfirmed" | "order_filled" | "settlement_failed" | "settlement_unconfirmed";
   step?: "wrap" | "approve" | "sign";
-};
+} & ({ module: "SWAP" } | { product: "advanced" });
 
 const BI_ENDPOINT = "https://bi.orbs.network/putes/twap-ui-0.8";
 let sessionId: string | undefined;
@@ -24,7 +23,7 @@ function sendToBi(event: FunnelEvent) {
     eventName: `host.funnel.${event.name}`,
     eventTimestampMillis: Date.now(),
     origin: window.location.origin,
-    product: event.product,
+    ...("module" in event ? { module: event.module } : { product: event.product }),
     ...(event.step ? { step: event.step } : {}),
   };
   void fetch(BI_ENDPOINT, {
@@ -38,7 +37,11 @@ function sendToBi(event: FunnelEvent) {
 
 export function trackFunnel(event: FunnelEvent) {
   try {
-    const safeEvent = { name: event.name, product: event.product, ...(event.step ? { step: event.step } : {}) };
+    const safeEvent: FunnelEvent = {
+      name: event.name,
+      ...("module" in event ? { module: event.module } : { product: event.product }),
+      ...(event.step ? { step: event.step } : {}),
+    };
     (sink ?? sendToBi)(safeEvent);
   } catch { /* Analytics must never interrupt trading. */ }
 }

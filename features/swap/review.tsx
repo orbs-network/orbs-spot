@@ -16,7 +16,6 @@ import { useTranslations } from "@/lib/use-translations";
 import { DetailRow } from "@/components/ui/detail-row";
 import { OrbsTradeReviewSummary } from "@/components/orbs-trade-review-summary";
 import { SpotSwapDeveloperTrigger } from "@developer-tools";
-import { trackFunnel } from "@/lib/funnel-analytics";
 import { SwapReviewSnapshotContext, useReviewQuote, useSwapReviewState, type SwapReviewSnapshot } from "./use-review-quote";
 import { Button } from "@/components/ui/button";
 import { tokenDisplayDecimals, formatDisplayAmount } from "@/lib/token-display";
@@ -231,7 +230,6 @@ export const SubmitSwap = () => {
   );
 
   const onOpen = useCallback(() => {
-    trackFunnel({ name: "review_opened", product: "swap" });
     setClosingSnapshot(null);
     setOpen(true);
    if(status !== SwapStatus.LOADING) {

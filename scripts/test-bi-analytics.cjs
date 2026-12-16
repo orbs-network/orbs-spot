@@ -43,13 +43,16 @@ test("host BI sends only allowlisted funnel data and skips the developer playgro
   try {
     const { trackFunnel } = load("lib/funnel-analytics.ts", { "./developer-routes": { isDeveloperPlaygroundPath: path => path === "/dev" || path.startsWith("/dev/") } });
     trackFunnel({ name: "submission_succeeded", product: "advanced", walletAddress: "secret", amount: "100" });
-    trackFunnel({ name: "order_filled", product: "advanced" });
+    trackFunnel({ name: "order_filled", module: "SWAP" });
     global.window.location.pathname = "/dev/orders";
-    trackFunnel({ name: "review_opened", product: "swap" });
+    trackFunnel({ name: "submit_requested", module: "SWAP" });
     assert.equal(requests.length, 2);
     assert.equal(requests[0].url, "https://bi.orbs.network/putes/twap-ui-0.8");
     assert.equal(requests[0].body.eventName, "host.funnel.submission_succeeded");
     assert.equal(requests[1].body.eventName, "host.funnel.order_filled");
+    assert.equal(requests[0].body.product, "advanced");
+    assert.equal(requests[1].body.module, "SWAP");
+    assert.equal(requests[1].body.product, undefined);
     assert.equal(requests[0].body.sessionId, requests[1].body.sessionId);
     assert.equal(requests[0].body.walletAddress, undefined);
     assert.equal(requests[0].body.amount, undefined);

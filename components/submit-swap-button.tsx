@@ -1,4 +1,3 @@
-import { trackFunnel } from "@/lib/funnel-analytics";
 import { useConnection, useSwitchChain } from "wagmi";
 import { Button } from "./ui/button";
 import { useWalletConnectModal } from "@/features/wallet-connection/provider";
@@ -22,9 +21,7 @@ type SubmitSwapButtonProps = {
   validateSwap?: boolean;
 };
 
-type SubmitButtonBaseProps = Omit<SubmitSwapButtonProps, "validateSwap"> & {
-  product?: "swap" | "advanced";
-};
+type SubmitButtonBaseProps = Omit<SubmitSwapButtonProps, "validateSwap">;
 
 export const SubmitButtonBase = ({
   onClick,
@@ -32,7 +29,6 @@ export const SubmitButtonBase = ({
   text,
   chainId,
   disabled,
-  product = "swap",
 }: SubmitButtonBaseProps) => {
   const { chains: supportedChains, isLoading: networksLoading, isError: networksError } = useSpotPartnerChains();
   const networkUnavailableMessage = networksLoading ? "Loading networks…" : networksError ? "Networks unavailable" : "No supported networks";
@@ -53,10 +49,7 @@ export const SubmitButtonBase = ({
         className="h-12 w-full rounded-[14px] text-base motion-reduce:[&_svg]:animate-none"
         isLoading={isWalletLoading}
         aria-busy={isWalletLoading}
-        onClick={() => {
-          trackFunnel({ name: "wallet_connect_requested", product });
-          openConnectModal?.();
-        }}
+        onClick={() => openConnectModal?.()}
       >
         {isWalletLoading ? "Connecting…" : "Connect Wallet"}
       </Button>
@@ -194,7 +187,7 @@ export const SubmitSwapButton = ({
   ...props
 }: SubmitSwapButtonProps) => {
   if (!validateSwap) {
-    return <SubmitButtonBase {...props} product="advanced" />;
+    return <SubmitButtonBase {...props} />;
   }
 
   return <ValidatedSubmitSwapButton {...props} />;
