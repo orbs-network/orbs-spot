@@ -1,6 +1,6 @@
 "use client";
 
-import { createRecoverableSubmit, SubmissionUnconfirmedError } from "@/lib/spot/submission-recovery";
+import { createRecoverableSubmit } from "@/lib/spot/submission-recovery";
 import { getWrappedNativeCurrency } from "@/lib/utils";
 import { InspectOrderLink } from "@/features/eip712-inspector/inspect-order-link";
 import { useMutation } from "@tanstack/react-query";
@@ -764,7 +764,7 @@ function LiveOrderFlowModalContent({
         });
       } else {
         const errorMessage = getErrorMessage(executionError);
-        toast.error(executionError instanceof SubmissionUnconfirmedError ? "Order submission unconfirmed" : "Order step failed", {
+        toast.error("Order step failed", {
           id: actionToastId,
           description: errorMessage,
           position: "bottom-right",

@@ -21,6 +21,7 @@ test("SDK clients with different analytics policies never share cached instances
   const created = [];
   const { spotClientQueryOptions } = load("lib/spot/queries.ts", {
     "@orbs-network/spot-ui": { createClient: async (_partner, _chain, options) => { created.push(options.disableAnalytics); return options; } },
+    "../partners/spot": { getSpotSetup: () => undefined },
     "./api": { DEFAULT_SPOT_API_URL: "https://example.test" }, "./order-tokens": {}, "./order-status": {},
   });
   for (const first of [true, false]) {

@@ -24,7 +24,7 @@ import { TokenExchangeRate } from "@/components/exchange-rate";
 import { SpotRoute } from "./spot-route";
 import { SubmissionSteps, SubmissionOutcome, SubmissionSuccess, type SubmissionStep } from "@/components/submission-status";
 import type { TradeReviewLayout } from "@/components/orbs-trade-review-summary";
-import { ExternalLinkIcon } from "lucide-react";
+import { ExternalLinkIcon, TrendingDown } from "lucide-react";
 import Link from "next/link";
 import { getOrderHref } from "@/lib/spot/order-link";
 
@@ -277,9 +277,24 @@ const Main = ({ isPreparing, walletBusy, onSwap }: { isPreparing: boolean; walle
         <SwapAmountSummary />
         <div className="mt-3 flex w-full flex-col gap-3">
           <Details />
-          {quoteReapproval && output && <p role="alert" className="break-words text-sm text-foreground">
-            Minimum received changed from {toAmountUI(quoteReapproval.previousMinimum, output.decimals)} to {toAmountUI(quoteReapproval.currentMinimum, output.decimals)} {output.symbol}. Review and confirm the new minimum before signing.
-          </p>}
+          {quoteReapproval && output && (
+            <div role="alert" className="rounded-[14px] border border-border bg-secondary/40 px-4 py-3">
+              <p className="flex items-center gap-2 text-sm font-medium">
+                <TrendingDown aria-hidden="true" className="size-4 shrink-0" />
+                Minimum received decreased
+              </p>
+              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 text-sm">
+                <dt className="text-muted-foreground">Previous</dt>
+                <dd className="text-right tabular-nums text-muted-foreground [overflow-wrap:anywhere]">
+                  {toAmountUI(quoteReapproval.previousMinimum, output.decimals)} {output.symbol}
+                </dd>
+                <dt className="font-medium">New minimum</dt>
+                <dd className="text-right font-semibold tabular-nums [overflow-wrap:anywhere]">
+                  {toAmountUI(quoteReapproval.currentMinimum, output.decimals)} {output.symbol}
+                </dd>
+              </dl>
+            </div>
+          )}
           {walletBusy && <p role="status" className="text-sm text-muted-foreground">Confirm the pending wallet request to submit this swap.</p>}
           {isPreparing ? <Button data-submit-button className="h-12 w-full rounded-[14px] text-base" isLoading aria-busy>
             Swap

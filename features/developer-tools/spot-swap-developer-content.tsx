@@ -168,7 +168,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
   const [signature, setSignature] = useState<`0x${string}`>();
   const [acceptedOrder, setAcceptedOrder] = useState<Order>();
   const [completedOrder, setCompletedOrder] = useState<Order>();
-  const [submissionUncertain, setSubmissionUncertain] = useState(false);
+  const [submissionUncertain, setSubmissionUncertain] = useState("");
   const suppressTriggerTooltipRef = useRef(false);
   const wrappedCreditRef = useRef<{ key: string; amount: bigint } | undefined>(undefined);
   const acceptedOrderRef = useRef<Order | undefined>(undefined);
@@ -262,7 +262,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
         if (reviewedContextKey !== contextKey) throw new Error("Wallet or swap inputs changed. Close and reopen the flow to review a fresh quote.");
         const valueError = getQuoteValueError(selected, inputCurrency?.decimals, quoteUsd.inputTokenUsdPrice);
         if (valueError) throw new Error(valueError);
-        if (submissionUncertain && !acceptedOrder) throw new Error("Submission status is uncertain. Check order history before starting another swap.");
+        if (submissionUncertain && !acceptedOrder) throw new Error(submissionUncertain);
         if (step === "flow" && !hasBalance) throw new Error("Insufficient balance for this swap.");
         let session = sessionRef.current;
         if (!session) {
@@ -416,7 +416,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
                 inputAmount, inputSymbol: inputCurrency?.symbol ?? "", outputSymbol: outputCurrency?.symbol ?? "",
                 createdAt: Date.now(), status: "pending" }));
             } catch (error) {
-              setSubmissionUncertain(error instanceof SubmissionUnconfirmedError);
+              setSubmissionUncertain(error instanceof SubmissionUnconfirmedError ? error.message : "");
               if (!(error instanceof SubmissionUnconfirmedError)) submittedRef.current = false;
               throw error;
             }
@@ -425,7 +425,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
             setAcceptedOrder(order);
             useBestTradeSwapStore.getState().updateStore({ status: SwapStatus.LOADING, currentStep: SwapStep.SWAP, apiUrl: client.apiUrl,
               orderId: order.id, order, isAwaitingWallet: false });
-            setSubmissionUncertain(false);
+            setSubmissionUncertain("");
             wrappedCreditRef.current = undefined;
           }
           signal.throwIfAborted();
@@ -477,7 +477,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
     },
     onError: (error) => {
       if (!submittedRef.current && isUserRejectedError(error)) dismissTransactionRejectedToast({ id: actionToastId, position: "bottom-right" });
-      else toast.error("Spot swap step failed", { id: actionToastId, duration: 5_000, description: submittedRef.current && !acceptedOrder && !(error instanceof OrderSettlementError) ? "Submission status is uncertain. Check order history before trying again." : getErrorMessage(error), position: "bottom-right" });
+      else toast.error("Spot swap step failed", { id: actionToastId, duration: 5_000, description: getErrorMessage(error), position: "bottom-right" });
     },
   });
   const handleTriggerTooltipOpenChange = useCallback((nextOpen: boolean) => {
@@ -506,7 +506,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
         setAcceptedOrder(undefined);
         acceptedOrderRef.current = undefined;
         setCompletedOrder(undefined);
-        setSubmissionUncertain(false);
+        setSubmissionUncertain("");
         submittedRef.current = false;
       }
       setOpen(nextOpen);
@@ -549,7 +549,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
       : step === "sign" && quoteChange ? "Confirm new minimum and sign" : STEP_ACTION_LABELS[step];
   const disabledReason = useMemo(() => {
     if (step === "success") return undefined;
-    if (submissionUncertain && !acceptedOrder) return "Submission status is uncertain. Check order history before starting another swap.";
+    if (submissionUncertain && !acceptedOrder) return submissionUncertain;
     if (!client) return "Wait for the Spot client configuration.";
     if (!isDemo && reviewedContextKey !== contextKey) return "Wallet or swap inputs changed. Close and reopen this flow for a fresh review.";
     if (!isDemo) {

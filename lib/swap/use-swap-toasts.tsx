@@ -137,7 +137,7 @@ export function createSwapToasts({ id, inputSymbol, outputSymbol, inputAmount, o
       const expired = order?.status === OrderStatus.Expired || (!order && error instanceof OrderSettlementError && error.reason === "expired");
       const message = expired ? "Swap order expired before completion. Please try again with a new quote."
         : order?.status === OrderStatus.Cancelled ? "Swap order was cancelled." : getReadableSwapError(error);
-      const title = order?.status === OrderStatus.Open || (error instanceof Error && /^(Swap status is uncertain|Submission unconfirmed)/.test(error.message)) ? "Swap status uncertain" : "Failed to swap";
+      const title = order?.status === OrderStatus.Open ? "Swap status uncertain" : "Failed to swap";
       publishPreview(title, "error", message, order);
       publishToast(() => toast.error(title, {
         id, description: details(message), duration: 12_000, closeButton: true,

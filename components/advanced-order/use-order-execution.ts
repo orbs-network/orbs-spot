@@ -51,10 +51,9 @@ const submissions = createOrderSubmissionManager((execution) =>
 // Preflight errors occur before the executor publishes a phase snapshot.
 class SubmissionPreflightError extends Error {}
 
-type SubmissionView = "review" | "preparing" | "progress" | "success" | "failed" | "unconfirmed";
+type SubmissionView = "review" | "preparing" | "progress" | "success" | "failed";
 
 export function getOrderSubmissionView(snapshot: ExecutionSnapshot): SubmissionView {
-  if (snapshot.phase === ExecutionPhase.UNCONFIRMED) return "unconfirmed";
   if (snapshot.status === ExecutionStatus.SUCCESS) return "success";
   if (snapshot.status === ExecutionStatus.FAILED || snapshot.error) return "failed";
   if (snapshot.status === ExecutionStatus.LOADING && snapshot.phase !== ExecutionPhase.REJECTED) {
@@ -292,7 +291,7 @@ export function useOrderExecution() {
           return;
         }
         const message = executionError ?? (error instanceof Error ? error.message : String(error));
-        const title = unconfirmed ? "Order submission unconfirmed" : "Order submission failed";
+        const title = "Order submission failed";
         publishPreview(title, "error", wrappedGuidance ? `${message} ${wrappedGuidance}` : message);
         submissionToast.publish(() => toast.error(title, {
           id: toastId,

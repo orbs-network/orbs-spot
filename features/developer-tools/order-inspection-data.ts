@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useConnection } from "wagmi";
 import type { Order } from "@orbs-network/spot-ui";
+import { getSpotSetup } from "@/lib/partners/spot";
 import { useSpotPartner } from "@/lib/hooks/use-spot-partner";
 import { spotClientQueryOptions } from "@/lib/spot/queries";
 import { useSpotApiUrl } from "@/lib/hooks/use-spot-api-url";
@@ -14,7 +15,9 @@ export function useFetchOrdersInspectionData(orders: Order[]) {
   const { partner: exchange } = useSpotPartner();
   const apiUrl = useSpotApiUrl();
   const request = useMemo(() => {
-    const query = { swapper: address ?? "<connected-wallet-address>", exchange };
+    const query: Record<string, string> = { swapper: address ?? "<connected-wallet-address>", exchange };
+    const setupId = getSpotSetup(exchange);
+    if (setupId) query.setupId = setupId;
     const endpoint = `${apiUrl}/orders`;
     return { data: { method: "GET", endpoint, apiUrl, partner: exchange, query } satisfies JsonContainer,
       url: `${endpoint}?${new URLSearchParams(query)}` };

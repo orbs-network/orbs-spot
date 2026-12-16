@@ -8,10 +8,15 @@ export function isSpotPartnerIdentifier(value: unknown): value is string {
 }
 
 export function getActiveSpotPartner() {
-  const name = process.env.NEXT_PARTNER || Partners.External;
+  const name = process.env.NEXT_PARTNER || Partners.Launch;
   if (!isSpotPartnerIdentifier(name)) {
     throw new Error("NEXT_PARTNER must be a valid Spot partner identifier");
   }
   // The SDK accepts configured partner identifiers even before its enum is updated.
   return name as Partners;
+}
+
+// Spot switches any client with a setup ID to the launch partner.
+export function getSpotSetup(partner: string): string | undefined {
+  return partner === Partners.Launch ? process.env.NEXT_SETUP?.trim() || undefined : undefined;
 }

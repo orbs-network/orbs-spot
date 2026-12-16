@@ -103,7 +103,7 @@ export function assertSubmissionCanStart(scope: SubmissionScope) {
   try { entries = read(window.localStorage); }
   catch { throw new Error("Order recovery storage is unavailable. Enable site storage before submitting."); }
   if (entries.some(entry => sameScope(entry, scope))) {
-    throw new Error("An earlier submission is unconfirmed on this network. Check its status before submitting another order.");
+    throw new Error("An earlier submission is still being checked.");
   }
 }
 
@@ -136,8 +136,9 @@ export function createRecoverableSubmit(scope: SubmissionScope, kind: Submission
         accepted = await send();
         if (!matchesPendingOrder(entry, accepted)) throw new Error("The submission response did not match the original order.");
       } catch (error) {
-        // These stable codes are raised by this SDK before sending the POST.
-        if (error instanceof SpotError && ["ORDER_EXPIRED", "PREPARED_ORDER_MISMATCH", "INVALID_ARGUMENT"].includes(error.code)) {
+        // A service rejection or preflight error needs no history reconciliation.
+        if (error instanceof SpotError && (["ORDER_EXPIRED", "PREPARED_ORDER_MISMATCH", "INVALID_ARGUMENT"].includes(error.code) ||
+          (error.code === "SUBMISSION_FAILED" && error.status !== undefined && error.status < 500 && error.status !== 408))) {
           clearAfterAcceptance(entry);
           throw error;
         }
@@ -159,7 +160,7 @@ export function createRecoverableSubmit(scope: SubmissionScope, kind: Submission
 
 export class SubmissionUnconfirmedError extends Error {
   constructor(cause: unknown) {
-    super("Submission unconfirmed. It may already have been accepted. Check its status before submitting again.", { cause });
+    super(cause instanceof Error ? cause.message : String(cause ?? "Order submission failed."), { cause });
     this.name = "SubmissionUnconfirmedError";
   }
 }

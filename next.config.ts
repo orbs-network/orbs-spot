@@ -13,7 +13,8 @@ const nextConfig: NextConfig = {
   agentRules: false,
   // Partner is a public integration identifier needed by browser-side Spot clients.
   env: {
-    NEXT_PARTNER: process.env.NEXT_PARTNER || "external",
+    NEXT_PARTNER: process.env.NEXT_PARTNER || "",
+    NEXT_SETUP: process.env.NEXT_SETUP || "",
     // Publish network IDs only; the corresponding RPC URLs stay server-side.
     NEXT_PUBLIC_RPC_CHAIN_IDS: rpcGateway ? "" : Object.keys(rpcUrls ?? {}).join(","),
   },

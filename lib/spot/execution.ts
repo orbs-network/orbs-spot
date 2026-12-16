@@ -33,7 +33,6 @@ export enum ExecutionPhase {
   APPROVING = "approving",
   SIGNING = "signing",
   SUBMITTING = "submitting",
-  UNCONFIRMED = "unconfirmed",
   SUCCESS = "success",
   FAILED = "failed",
   REJECTED = "rejected",
@@ -205,8 +204,8 @@ export function createOrderExecutor(
       const message = error instanceof Error ? error.message : String(error);
       publish({
         failedPhase: snapshot.phase,
-        phase: unconfirmed ? ExecutionPhase.UNCONFIRMED : rejected ? ExecutionPhase.REJECTED : ExecutionPhase.FAILED,
-        status: rejected || unconfirmed ? undefined : ExecutionStatus.FAILED,
+        phase: rejected ? ExecutionPhase.REJECTED : ExecutionPhase.FAILED,
+        status: rejected ? undefined : ExecutionStatus.FAILED,
         error: rejected ? undefined : { message },
       });
       throw error;

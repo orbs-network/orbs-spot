@@ -263,7 +263,7 @@ export const useSwapBestTrade = () => {
         updateStore({ status: SwapStatus.FAILED, order: settledOrder,
           confirmedWrappedInputAddress: recoverWrapped ? confirmedWrappedInputAddress : undefined,
           error: { message: failureMessage,
-            submissionUncertain: error instanceof SwapSubmissionUncertainError || (error instanceof OrderSettlementError && (error.reason === "unconfirmed" || error.reason === "aborted")) || Boolean(accepted && !(error instanceof OrderSettlementError)) } });
+            submissionUncertain: (error instanceof OrderSettlementError && (error.reason === "unconfirmed" || error.reason === "aborted")) || Boolean(accepted && !(error instanceof OrderSettlementError)) } });
         toasts.onSwapFailed(error instanceof OrderSettlementError ? error : new Error(failureMessage), settledOrder);
       }
     },

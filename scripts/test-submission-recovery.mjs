@@ -98,6 +98,16 @@ test("definitive SDK preflight rejection clears recovery; failed storage prevent
   assert.equal(posts, 0);
 });
 
+test("order creation rejection shows the service error and allows another attempt", async t => {
+  const entries = setup(t);
+  const rejection = new SpotError("SUBMISSION_FAILED", "Invalid setup ID", { status: 400 });
+  await assert.rejects(createRecoverableSubmit(scope, "advanced")(message, async () => {
+    throw rejection;
+  }), error => error === rejection);
+  assert.equal(entries.size, 0);
+  assert.doesNotThrow(() => assertSubmissionCanStart(scope));
+});
+
 test("a failed local handoff does not downgrade a verified server acceptance", async t => {
   const entries = setup(t);
   assert.equal(await createRecoverableSubmit(scope, "swap")(message, async () => accepted, () => {

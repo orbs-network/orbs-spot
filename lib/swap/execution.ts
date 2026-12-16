@@ -30,7 +30,7 @@ const positiveInteger = (value: string) => /^\d+$/.test(value) && BigInt(value) 
 /** POST failures cannot be handled as safe wallet cancellations, even if their cause was rejected. */
 export class SwapSubmissionUncertainError extends Error {
   constructor(cause: unknown) {
-    super("Swap status is uncertain. Check order history before retrying; the order may have been accepted.", { cause });
+    super(cause instanceof Error ? cause.message : String(cause ?? "Swap submission failed."), { cause });
     this.name = "SwapSubmissionUncertainError";
   }
 }

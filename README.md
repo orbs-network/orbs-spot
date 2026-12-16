@@ -1,7 +1,7 @@
 # Spot integration example
 
 Use this repository to add Spot swaps, TWAP, limit, stop-loss, or take-profit orders to an app.
-It uses `@orbs-network/spot-ui` 2.2.14 with the app’s own wallet and UI.
+It uses `@orbs-network/spot-ui` 2.2.19 with the app’s own wallet and UI.
 
 ## Start here
 
@@ -46,9 +46,10 @@ pages and RPC requests use the same branding and identity.
 Never put secrets in `NEXT_PUBLIC_` variables, which are
 included in browser bundles.
 
-Set `NEXT_PARTNER` to your actual Spot partner identifier (the default is
-`external`). It is included in the browser bundle at build time and is not a
-secret. Confirm that partner is enabled for the chains you intend to support
+Leave `NEXT_PARTNER` blank to use `launch`, or set it to your Spot partner identifier.
+For the `launch` partner, set the optional `NEXT_SETUP` to your setup ID to tag submissions
+and filter order history. Other partners ignore `NEXT_SETUP` because the SDK selects
+`launch` whenever it receives a setup ID. Both values are public build-time settings. Confirm that partner is enabled for the chains you intend to support
 before live trading. The developer playground remains available at `/dev` in
 local and deployed builds, including the Demo and SDK examples.
 
