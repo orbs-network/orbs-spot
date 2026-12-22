@@ -3,6 +3,8 @@ import { useCallback } from "react";
 import type { TransactionReceipt } from "viem";
 import { useConnection } from "wagmi";
 
+export class TransactionRevertedError extends Error {}
+
 export function transactionReceiptQueryOptions(
   chainId: number | undefined,
   hash: `0x${string}`,
@@ -41,7 +43,7 @@ export function transactionReceiptQueryOptions(
           throw new Error(data?.error ?? "Failed to get transaction receipt");
         }
         const receipt = (await result.json()) as TransactionReceipt;
-        if (receipt.status === "reverted") throw new Error("Transaction failed");
+        if (receipt.status === "reverted") throw new TransactionRevertedError("Transaction failed");
         if (receipt.status !== "success") throw new Error("Invalid transaction receipt");
         return receipt;
       }

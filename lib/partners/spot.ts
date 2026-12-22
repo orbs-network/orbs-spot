@@ -7,8 +7,19 @@ export function isSpotPartnerIdentifier(value: unknown): value is string {
     (value.length <= 80 && /^[\p{L}\p{M}\p{N}]+$/u.test(value));
 }
 
+// The root layout publishes both public IDs together. Reading them from the page
+// avoids stale next.config values after the dev server reloads an env file.
+export function getConfiguredSpotPlatform() {
+  const platform = typeof document === "undefined"
+    ? process.env.NEXT_PLATFORM : document.documentElement.dataset.spotPlatform;
+  return platform?.trim() || undefined;
+}
+
 export function getActiveSpotPartner() {
-  const name = process.env.NEXT_PARTNER || Partners.Launch;
+  if (getConfiguredSpotPlatform()) return Partners.Launch;
+  const partner = typeof document === "undefined"
+    ? process.env.NEXT_PARTNER : document.documentElement.dataset.spotPartner;
+  const name = partner?.trim() || Partners.Launch;
   if (!isSpotPartnerIdentifier(name)) {
     throw new Error("NEXT_PARTNER must be a valid Spot partner identifier");
   }
@@ -16,7 +27,7 @@ export function getActiveSpotPartner() {
   return name as Partners;
 }
 
-// Spot switches any client with a setup ID to the launch partner.
-export function getSpotSetup(partner: string): string | undefined {
-  return partner === Partners.Launch ? process.env.NEXT_SETUP?.trim() || undefined : undefined;
+// Spot switches any client with a platform ID to the launch partner.
+export function getSpotPlatform(partner: string): string | undefined {
+  return partner === Partners.Launch ? getConfiguredSpotPlatform() : undefined;
 }

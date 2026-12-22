@@ -37,21 +37,13 @@ Keep the actual token pair unchanged. The SDK returns the required spend as
 Display that spend, the estimated `quote.netAmountOut`, and the protected minimum before calling the flow.
 After review, refresh the resolved fixed input rather than recalculating the receive target.
 
-Resolve slippage before requesting either quote. The playground starts token-level `useQuery` reads
+Pass the selected slippage percentage directly to either quote. Auto uses 0.75%. The playground starts token-level `useQuery` reads
 when the input and output tokens are selected, even with an empty amount and before a Spot client is ready.
 Their cache key contains only chain ID and lowercase ERC-20 token address, with a 30-second freshness window
 and no polling interval. Native input uses the configured wrapped-token address.
-Quoting reuses the selected token's fresh cached price or an in-flight lookup instead of making an amount-specific price request.
-In automatic mode, read the typed side's
-unit price with standalone `getTokenUsd({ tokenAddress, chainId, signal })`,
-calculate the full USD total using token decimals and decimal arithmetic,
-then call `getSwapSlippage({ amountUsd, slippage })`. For positive totals below $100, pass
-`Math.max(baseline, 1.5)` as the slippage. Otherwise pass the baseline. Use its `slippagePercent`
-in the quote request. The playground waits up to 1.5 seconds for pricing and passes `undefined`
-for `amountUsd` after a failure or timeout; caller cancellation still stops quoting.
 Pricing uses the SDK's production service independently of the selected order backend.
 Each SDK call makes a fresh cancellable request; the playground owns the shared price cache.
-Custom mode skips pricing for slippage and uses the user's percentage unchanged. Token prices are still used independently for USD display and minimum-value validation, including direct wrap/unwrap displays.
+Token prices are used independently for USD display and minimum-value validation, including direct wrap/unwrap displays.
 Keep `quote.request.slippage` through review, preparation, and refreshes; the quote minimum already includes it.
 Preparation converts that reviewed percentage to basis points in signed `witness.slippage`
 and preserves the quoted minimum unchanged in `witness.output.limit`.

@@ -85,7 +85,7 @@ export function SubmitOrder() {
     closeReview();
   }
 
-  function closeAfterSubmission() {
+  function closeAfterSigning() {
     if (!useOrderSubmitFlowStore.getState().isReviewOpen) return;
     freezeReview();
     setOpen(false);
@@ -127,7 +127,7 @@ export function SubmitOrder() {
             <OrderReviewSnapshotContext.Provider value={outgoing?.order ?? null}>
               <DialogHeader><DialogTitle>{(outgoing?.execution.view ?? view) === "success" ? "Order placed" : outgoing?.orderType ?? orderType}</DialogTitle></DialogHeader>
               <div data-review-scroll className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain">
-                <SubmitOrderPanel execution={outgoing?.execution ?? execution} onClose={closeReview} onViewOrder={viewOrder} onSubmitted={closeAfterSubmission} />
+                <SubmitOrderPanel execution={outgoing?.execution ?? execution} onClose={closeReview} onViewOrder={viewOrder} onSigned={closeAfterSigning} />
               </div>
             </OrderReviewSnapshotContext.Provider>
           </DialogContent>

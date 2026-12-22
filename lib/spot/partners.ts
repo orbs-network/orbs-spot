@@ -1,9 +1,6 @@
 import { Partners } from "@orbs-network/spot-ui";
 import { getActiveSpotPartner } from "@/lib/partners/spot";
 
-export const SPOT_PARTNERS_CONFIG_URL =
-  "https://raw.githubusercontent.com/orbs-network/spot/master/config.json";
-
 export type SpotPartner = { chainId: number; name: Partners };
 
 export function getPartnerChains<T extends { id: number }>(
@@ -45,12 +42,4 @@ export function parseSpotPartners(value: unknown): SpotPartner[] {
       .filter(name => partnerNames.has(name) || name === getActiveSpotPartner())
       .map(name => ({ chainId, name: name as Partners }));
   }).sort((a, b) => a.name.localeCompare(b.name) || a.chainId - b.chainId);
-}
-
-export async function fetchSpotPartners(signal: AbortSignal): Promise<SpotPartner[]> {
-  const response = await fetch(SPOT_PARTNERS_CONFIG_URL, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-  });
-  if (!response.ok) throw new Error(`Could not load Spot partners (${response.status})`);
-  return parseSpotPartners(await response.json());
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { OrderStatus } from "@orbs-network/spot-ui";
+import { OrderStatus, type SpotClient } from "@orbs-network/spot-ui";
 import { useQueries, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useConnection } from "wagmi";
 import { SUPPORTED_CHAINS } from "@/lib/consts";
@@ -31,8 +31,15 @@ async function trackSpotSwap(item: SpotSwapActivity, signal: AbortSignal, queryC
     account: item.account, partner: item.partner, apiUrl });
   toasts.onSwapConfirming(order);
   try {
-    const client = await queryClient.fetchQuery(spotClientQueryOptions(item.partner ?? getActiveSpotPartner(), item.chainId, false, apiUrl));
-    signal.throwIfAborted();
+    // Let watchOrder resolve terminal or timed-out entries before loading their old client.
+    const client: Pick<SpotClient, "chainId" | "getOrder"> = {
+      chainId: item.chainId,
+      async getOrder(params) {
+        const sdk = await queryClient.fetchQuery(spotClientQueryOptions(item.partner ?? getActiveSpotPartner(), item.chainId, false, apiUrl));
+        params.signal?.throwIfAborted();
+        return sdk.getOrder(params);
+      },
+    };
     for await (const current of watchOrder({ client, order, signal })) {
       order = current;
       if (order.status === OrderStatus.Open) toasts.onSwapConfirming(order);

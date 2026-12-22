@@ -1,6 +1,10 @@
 "use client";
 import { useOrderReview } from "./use-order-review";
-import { cn, getExplorerUrl } from "@/lib/utils";
+import { WalletStepPreview } from "@/components/ui/wallet-step-preview";
+import { useTokenAllowance } from "@/lib/hooks/use-token-allowance";
+import { useClient } from "./use-order-client";
+import { useDataChainId } from "@/lib/hooks/use-data-chain-id";
+import { cn, getExplorerUrl, getWrappedNativeCurrency } from "@/lib/utils";
 import { SUPPORTED_CHAINS } from "@/lib/consts";
 import { Button } from "@/components/ui/button";
 import { DetailRow } from "@/components/ui/detail-row";
@@ -169,22 +173,39 @@ function OrderSuccess({ execution, onClose, onViewOrder }: { execution: OrderExe
   </SubmissionSuccess>;
 }
 
+function OrderStepPreview({ native, wrapped }: { native: string; wrapped: { address: string; symbol: string } }) {
+  const { form } = useOrderReview();
+  const { data: client } = useClient();
+  const { data: allowance } = useTokenAllowance({
+    tokenAddress: wrapped.address,
+    spenderAddress: client?.spenderAddress,
+  });
+  return <WalletStepPreview
+    wrap={{ native, wrapped: wrapped.symbol }}
+    needsApproval={allowance === undefined ? undefined : BigInt(allowance) < BigInt(form.values.inputAmount)}
+    action="Sign order"
+  />;
+}
+
 function OrderSubmissionActions({
   execution,
   onClose,
   onViewOrder,
-  onSubmitted,
+  onSigned,
 }: {
   execution: OrderExecution;
   onClose: () => void;
   onViewOrder: () => void;
-  onSubmitted: () => void;
+  onSigned: () => void;
 }) {
   const [accepted, setAccepted] = useState(true);
   const t = useTranslations();
   const { view, phase, error, inputToken, chainId, steps, currentStepIndex, wrapTxHash, approvalTxHash, submitDisabled, submitOrder, returnToReview, walletBusy } = execution;
-  const network = SUPPORTED_CHAINS.find(chain => chain.id === chainId);
-  const symbol = isNativeAddress(inputToken?.address ?? "") ? network?.nativeCurrency.symbol ?? inputToken?.symbol ?? "" : inputToken?.symbol ?? "";
+  const dataChainId = useDataChainId();
+  const network = SUPPORTED_CHAINS.find(chain => chain.id === (chainId ?? dataChainId));
+  const native = isNativeAddress(inputToken?.address ?? "");
+  const wrapped = native ? getWrappedNativeCurrency(chainId ?? dataChainId) : undefined;
+  const symbol = native ? network?.nativeCurrency.symbol ?? inputToken?.symbol ?? "" : inputToken?.symbol ?? "";
   const stepTitles = {
     [Steps.WRAP]: t("wrapAction", { symbol }),
     [Steps.APPROVE]: t("approveAction", { symbol }),
@@ -223,7 +244,8 @@ function OrderSubmissionActions({
         <span className="text-sm font-medium text-muted-foreground">Accept{" "}<a href={DISCLAIMER_URL} target="_blank" rel="noopener noreferrer" className="border-b border-muted-foreground/60 transition-colors hover:text-foreground">Disclaimer</a></span>
         <Switch checked={accepted} onCheckedChange={setAccepted} disabled={preparing} aria-label="Accept order disclaimer" />
       </div>
-      <Button type="button" data-submit-button className="h-12 w-full rounded-[14px] text-base" disabled={!accepted || submitDisabled} isLoading={preparing} aria-busy={preparing} onClick={() => submitOrder(onSubmitted)}>Submit</Button>
+      {wrapped && <OrderStepPreview native={symbol} wrapped={wrapped} />}
+      <Button type="button" data-submit-button className="h-12 w-full rounded-[14px] text-base" disabled={!accepted || submitDisabled} isLoading={preparing} aria-busy={preparing} onClick={() => submitOrder(onSigned)}>Submit</Button>
       {preparing && <span role="status" className="sr-only">Checking token allowance…</span>}
       {walletBusy && !preparing && <p role="status" className="text-xs text-muted-foreground">Confirm the pending wallet request to submit this order.</p>}
     </>}
@@ -234,12 +256,12 @@ export function SubmitOrderPanel({
   execution,
   onClose,
   onViewOrder,
-  onSubmitted,
+  onSigned,
 }: {
   execution: OrderExecution;
   onClose: () => void;
   onViewOrder: () => void;
-  onSubmitted: () => void;
+  onSigned: () => void;
 }) {
   const { view } = execution;
   const showDetails = view === "review" || view === "preparing";
@@ -247,6 +269,6 @@ export function SubmitOrderPanel({
     {(showDetails || view === "progress") && <OrderAmountSummary />}
     {showDetails && <MarketOrderNotice />}
     {showDetails && <OrderReviewDetails />}
-    <OrderSubmissionActions execution={execution} onClose={onClose} onViewOrder={onViewOrder} onSubmitted={onSubmitted} />
+    <OrderSubmissionActions execution={execution} onClose={onClose} onViewOrder={onViewOrder} onSigned={onSigned} />
   </>;
 }

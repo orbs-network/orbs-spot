@@ -144,7 +144,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
   const isWalletLoading = isConnecting || isReconnecting;
   const chainId = useDataChainId();
   const { openConnectModal } = useConnectModal();
-  const { slippage, slippageMode } = useSettings();
+  const { slippage } = useSettings();
   const apiUrl = useSpotApiUrl();
   const { inputCurrency, inputAmount, isLoadingTrade, outputCurrency, parsedQuoteAmount, amountSide, trade, quoteUsd } = useDerivedSwap();
   const inputBalance = useBalance(inputCurrency).wei;
@@ -182,7 +182,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
   const selectedQuote = executionQuote ?? reviewedQuote ?? liveQuote;
   const hasBalance = Boolean(account && selectedQuote && BN(inputBalance ?? "0").gte(selectedQuote.inAmount));
   const inputIsNative = isNativeAddress(inputCurrency?.address);
-  const contextKey = [account?.toLowerCase(), chainId, client?.partner, apiUrl, inputCurrency?.address.toLowerCase(), outputCurrency?.address.toLowerCase(), amountSide, parsedQuoteAmount, slippageMode, slippage].join(":");
+  const contextKey = [account?.toLowerCase(), chainId, client?.partner, apiUrl, inputCurrency?.address.toLowerCase(), outputCurrency?.address.toLowerCase(), amountSide, parsedQuoteAmount, slippage].join(":");
   const stopSession = useCallback(() => {
     const session = sessionRef.current;
     if (!session) return;

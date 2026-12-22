@@ -65,6 +65,10 @@ html[data-layout="reference"] [data-form-container] {
   backdrop-filter: none;
 }
 
+html[data-layout="reference"] [data-form-container]:has([data-swap-form]) {
+  padding: 12px;
+}
+
 html[data-layout="reference"] [data-form-container]:has([data-trade-details]) {
   padding-bottom: 12px;
 }
@@ -238,6 +242,10 @@ html[data-layout="reference"] [data-trade-review] [data-slot="dialog-header"] {
   padding-right: 32px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--border);
+}
+
+html[data-layout="reference"] [data-orbs-swap-review] > [data-slot="dialog-header"] {
+  border-bottom: 0;
 }
 
 html[data-layout="reference"] [data-trade-review] [data-slot="dialog-title"] {
@@ -786,7 +794,7 @@ html[data-layout="reference"] [data-form-action-panel] { border: 0; padding: 0; 
 html[data-layout="reference"] [data-form-header] { display: none; }
 html[data-layout="reference"] [data-form-section-header] { flex-wrap: wrap; gap: 8px; padding: 0; }
 html[data-layout="reference"] [data-trade-header-actions] { flex-wrap: nowrap; flex-shrink: 0; gap: 4px; }
-html[data-layout="reference"] [data-currency-pair] { gap: 4px; border: 0; }
+html[data-layout="reference"] [data-currency-pair] { gap: 10px; border: 0; }
 html[data-layout="reference"] :is([data-currency-card], [data-order-prices-panel]) { border: 0; padding: 18px; }
 html[data-layout="reference"] [data-currency-card] { gap: 10px; }
 html[data-layout="reference"] [data-currency-card]:first-child { border-bottom: 0; }

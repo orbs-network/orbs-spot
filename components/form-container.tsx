@@ -13,7 +13,7 @@ export function FormContainer({ children, footer }: { children: ReactNode; foote
       <div data-trading-card className="contents">
         <div data-form-toolbar className="flex min-w-0 items-center gap-2">
           <SpotOrderNavigation />
-          {!nativeConversion && <SettingsModal triggerVariant="icon" className="hidden sm:block" />}
+          {!nativeConversion && <SettingsModal triggerVariant="icon" className="hidden h-10 items-center sm:flex" />}
         </div>
         <div data-form-container className="flex w-full flex-col gap-3 rounded-[21px] border border-border/80 bg-card/95 p-3 backdrop-blur">
           {children}

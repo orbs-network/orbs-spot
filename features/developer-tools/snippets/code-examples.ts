@@ -466,7 +466,7 @@ export async function fetchOrders(
 ): Promise<Order[]> {
   if (!exchange) throw new Error("Unknown Spot exchange");
   // Fetch orders across every network from the selected service, without a client/config.
-  const orders = await getOrders({ swapper: account, exchange, apiUrl,${typeof query.setupId === "string" ? ` setupId: ${JSON.stringify(query.setupId)},` : ""} signal, getv1orders: false });
+  const orders = await getOrders({ swapper: account, exchange, apiUrl,${typeof query.platformId === "string" ? ` platformId: ${JSON.stringify(query.platformId)},` : ""} signal, getv1orders: false });
   // Key rendered rows and cached records by order.historyKey, not order.id.
   return orders;
 }`;

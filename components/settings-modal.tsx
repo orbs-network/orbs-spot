@@ -1,5 +1,5 @@
-import { MAX_PERCENT_SETTING } from "@/lib/percent-settings";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { MAX_PERCENT_SETTING, MAX_SWAP_SLIPPAGE } from "@/lib/percent-settings";
+import { useId, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -7,7 +7,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "./ui/dialog";
-import { ChevronRightIcon, PencilIcon, SettingsIcon, XIcon } from "lucide-react";
+import { ChevronRightIcon, PencilIcon, SettingsIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useSettings } from "@/lib/hooks/use-settings";
 import { NumericInput } from "./ui/numeric-input";
 import { DEFAULT_PRICE_PROTECTION, DEFAULT_SLIPPAGE } from "@/lib/consts";
@@ -19,10 +19,9 @@ import { FormLabel, InfoTooltip } from "./ui/form-label";
 import { FormNumberField } from "./ui/form-number-field";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { useIsMobile } from "@/lib/hooks/use-is-mobile";
-import { useDerivedSwap } from "@/lib/hooks/use-derived-swap";
 
-const SLIPPAGE_PRESETS = [0.1, 0.5, 1] as const;
 const PRICE_PROTECTION_PRESETS = [1, 3, 5] as const;
+const HIGH_SLIPPAGE_THRESHOLD = 5;
 const SLIPPAGE_TOOLTIP =
   "Your transaction will revert if the price changes unfavorably by more than this percentage.";
 const PRICE_PROTECTION_TOOLTIP =
@@ -72,13 +71,10 @@ const formatInlinePercent = (value: number) => {
 };
 
 const formatSettingsPercent = (
-  value: number | undefined,
+  value: number,
   mode: PercentSettingMode,
   separator: string,
-  isResolving: boolean,
 ) => {
-  if (isResolving) return `Auto${separator}Resolving…`;
-  if (value === undefined) return mode === "auto" ? "Auto" : "—";
   return `${mode === "auto" ? `Auto${separator}` : ""}${formatInlinePercent(value)}%`;
 };
 
@@ -90,14 +86,12 @@ const PercentSettings = ({
   onChange,
   presets,
   value,
-  description,
 }: {
   defaultValue: number;
   mode: PercentSettingMode;
   onChange: (value: number, mode?: PercentSettingMode) => void;
   presets: readonly number[];
   value: number;
-  description?: ReactNode;
 }) => {
   const isAuto = mode === "auto";
   const selectedPresetIndex = presets.findIndex((preset) => value === preset);
@@ -143,7 +137,7 @@ const PercentSettings = ({
             maxValue={MAX_PERCENT_SETTING}
             onChange={(nextValue) => onChange(Number(nextValue), "custom")}
             className="text-center text-[16px] font-semibold placeholder:text-xs sm:placeholder:text-sm"
-            placeholder="Custom"
+            placeholder={String(defaultValue)}
             decimalScale={2}
           />
           <span className="mx-2 h-5 w-px bg-border" />
@@ -153,36 +147,84 @@ const PercentSettings = ({
         </FormNumberField>
       </div>
       <p role="status" className="mt-3 text-xs text-muted-foreground">
-        {description ?? (isAuto
+        {isAuto
           ? `Auto uses ${defaultValue}%. Enter a custom percentage to override it.`
-          : `Using ${value}% custom tolerance.`)}
+          : `Using ${value}% custom tolerance.`}
       </p>
     </div>
   );
 };
 
-const SwapSettings = () => {
+const SwapSettings = ({ titleId, isPopover }: { titleId: string; isPopover: boolean }) => {
   const { slippage, slippageMode, setSlippage } = useSettings();
-  const { trade, quoteSlippage, isLoadingSlippage } = useDerivedSwap();
-  const effectiveSlippage = trade?.slippage ?? quoteSlippage;
-  const description = slippageMode === "auto" ? <>
-    {isLoadingSlippage && !trade
-      ? "Resolving automatic tolerance…"
-      : effectiveSlippage === undefined
-        ? "Automatic tolerance is selected before quoting."
-        : `Current tolerance: ${formatInlinePercent(effectiveSlippage)}%.`}
-    {" "}Auto uses at least 1.5% below $100, at least 1% at exactly $100, and {formatInlinePercent(slippage || DEFAULT_SLIPPAGE)}% for larger trades or when pricing is unavailable. Enter a custom percentage to override it.
-  </> : undefined;
+  const [draft, setDraft] = useState<string>();
+  const isAuto = slippageMode === "auto";
+  const highSlippage = !isAuto && slippage > HIGH_SLIPPAGE_THRESHOLD;
+  const Title = isPopover ? "h2" : DialogTitle;
 
   return (
-    <PercentSettings
-      defaultValue={DEFAULT_SLIPPAGE}
-      mode={slippageMode}
-      onChange={setSlippage}
-      presets={SLIPPAGE_PRESETS}
-      value={slippage}
-      description={description}
-    />
+    <div className="flex items-center justify-between gap-2 p-3">
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        <div className="flex items-center gap-1.5">
+          <Title id={titleId} className="text-[15px]! leading-tight! font-medium">Max slippage</Title>
+          <InfoTooltip ariaLabel="Max slippage info" tooltip={SLIPPAGE_TOOLTIP} />
+        </div>
+        {highSlippage && (
+          <InfoTooltip
+            ariaLabel="High slippage"
+            tooltip="You could receive much less than quoted. Lower your slippage to limit how far the price can move against you."
+            buttonClassName="flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400"
+          >
+            <TriangleAlertIcon aria-hidden="true" className="size-3.5" />
+            High slippage
+          </InfoTooltip>
+        )}
+      </div>
+      <div className={cn(
+        "flex h-10 shrink-0 items-center gap-1 rounded-full border py-1 pr-3 pl-1",
+        highSlippage
+          ? "border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-400"
+          : "border-border focus-within:border-primary/60",
+      )}>
+        <button
+          type="button"
+          aria-pressed={isAuto}
+          onClick={() => {
+            setDraft(undefined);
+            setSlippage(DEFAULT_SLIPPAGE, "auto");
+          }}
+          className={cn(
+            "h-full cursor-pointer rounded-full px-2 text-base font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+            isAuto
+              ? "bg-primary/15 text-primary"
+              : "bg-foreground/5 text-foreground ring-1 ring-inset ring-foreground/20 hover:text-primary hover:ring-primary/60",
+          )}
+        >
+          Auto
+        </button>
+        <label className="flex h-full cursor-text items-center gap-1 text-base">
+          <NumericInput
+            aria-label="Custom slippage percentage"
+            name="custom-slippage"
+            value={draft ?? (isAuto ? "" : String(slippage))}
+            placeholder={String(DEFAULT_SLIPPAGE)}
+            maxValue={MAX_SWAP_SLIPPAGE}
+            decimalScale={2}
+            onChange={value => {
+              setDraft(value);
+              if (value === "") setSlippage(DEFAULT_SLIPPAGE, "auto");
+              else setSlippage(Number(value), "custom");
+            }}
+            onBlur={() => setDraft(undefined)}
+            className={cn(
+              "w-[3.25rem] text-right text-base font-medium placeholder:text-muted-foreground placeholder:opacity-100",
+              highSlippage ? "text-inherit" : "text-foreground",
+            )}
+          />
+          <span className={highSlippage ? undefined : "text-muted-foreground"}>%</span>
+        </label>
+      </div>
+    </div>
   );
 };
 
@@ -205,12 +247,11 @@ type SettingsTriggerVariant = "card" | "action" | "icon" | "footer";
 
 const SettingsFooterTrigger = ({ Trigger }: { Trigger: typeof DialogTrigger }) => {
   const isSpotTab = useIsSpotTab();
-  const { slippageMode, priceProtection, priceProtectionMode } = useSettings();
-  const { trade, quoteSlippage, isLoadingSlippage } = useDerivedSwap();
-  const value = isSpotTab ? priceProtection : trade?.slippage ?? quoteSlippage;
+  const { slippage, slippageMode, priceProtection, priceProtectionMode } = useSettings();
+  const value = isSpotTab ? priceProtection : slippage;
   const mode = isSpotTab ? priceProtectionMode : slippageMode;
   const label = isSpotTab ? "Price Protection" : "Slippage Tolerance";
-  const displayValue = formatSettingsPercent(value, mode, " · ", !isSpotTab && isLoadingSlippage && !trade);
+  const displayValue = formatSettingsPercent(value, mode, " · ");
 
   return <Trigger asChild>
     <button
@@ -236,14 +277,13 @@ const SettingsInlineTrigger = ({
   Trigger: typeof DialogTrigger;
 }) => {
   const isSpotTab = useIsSpotTab();
-  const { slippageMode, priceProtection, priceProtectionMode } =
+  const { slippage, slippageMode, priceProtection, priceProtectionMode } =
     useSettings();
-  const { trade, quoteSlippage, isLoadingSlippage } = useDerivedSwap();
   const label = isSpotTab ? "Price Protection" : "Slippage Tolerance";
   const tooltip = isSpotTab ? PRICE_PROTECTION_TOOLTIP : SLIPPAGE_TOOLTIP;
-  const value = isSpotTab ? priceProtection : trade?.slippage ?? quoteSlippage;
+  const value = isSpotTab ? priceProtection : slippage;
   const mode = isSpotTab ? priceProtectionMode : slippageMode;
-  const displayValue = formatSettingsPercent(value, mode, ": ", !isSpotTab && isLoadingSlippage && !trade);
+  const displayValue = formatSettingsPercent(value, mode, ": ");
   const isActionVariant = variant === "action";
 
   return (
@@ -293,6 +333,8 @@ export const SettingsModal = ({
   triggerVariant?: SettingsTriggerVariant;
 }) => {
   const isSpotTab = useIsSpotTab();
+  const { slippage, slippageMode } = useSettings();
+  const customSlippage = !isSpotTab && slippageMode === "custom" ? `${slippage}%` : null;
   const [open, setOpen] = useState(false);
   const isMobile = useIsMobile();
   const isPopover = !isMobile;
@@ -300,18 +342,18 @@ export const SettingsModal = ({
   const Trigger = isPopover ? PopoverTrigger : DialogTrigger;
   const titleId = useId();
   const popoverRef = useRef<HTMLDivElement>(null);
-  const content = (
+  const content = isSpotTab ? (
     <>
       <SettingsHeader
-        title={isSpotTab ? "Price Protection" : "Slippage Setting"}
-        tooltip={isSpotTab ? PRICE_PROTECTION_TOOLTIP : SLIPPAGE_TOOLTIP}
+        title="Price Protection"
+        tooltip={PRICE_PROTECTION_TOOLTIP}
         titleId={titleId}
         presentation={isPopover ? "popover" : "dialog"}
         onClose={() => setOpen(false)}
       />
-      {isSpotTab ? <SpotSettings /> : <SwapSettings />}
+      <SpotSettings />
     </>
-  );
+  ) : <SwapSettings titleId={titleId} isPopover={isPopover} />;
 
   return (
     <Root open={open} onOpenChange={setOpen}>
@@ -322,10 +364,18 @@ export const SettingsModal = ({
               type="button"
               data-settings-trigger
               data-icon-button
-              aria-label={`Open ${isSpotTab ? "Price Protection" : "Slippage Tolerance"} settings`}
+              data-custom-slippage={customSlippage ? (slippage > HIGH_SLIPPAGE_THRESHOLD ? "high" : "normal") : undefined}
+              aria-label={`Open ${isSpotTab ? "Price Protection" : "Slippage Tolerance"} settings${customSlippage ? `, current slippage ${customSlippage}` : ""}`}
               title={isSpotTab ? "Price protection settings" : "Slippage settings"}
-              className="flex size-10 shrink-0 items-center justify-center text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+              className={cn(
+                "flex shrink-0 items-center justify-center text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+                customSlippage
+                  ? "h-8 gap-1 rounded-full bg-foreground/10 px-2 text-sm font-semibold"
+                  : "size-10",
+                customSlippage && slippage > HIGH_SLIPPAGE_THRESHOLD && "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+              )}
             >
+              {customSlippage}
               <SettingsIcon aria-hidden="true" className="size-5" />
             </button>
           </Trigger>
@@ -345,7 +395,7 @@ export const SettingsModal = ({
             event.preventDefault();
             popoverRef.current?.focus();
           }}
-          className="w-[440px] max-w-[calc(100vw-2rem)] overflow-hidden p-0 motion-reduce:animate-none"
+          className={cn("max-w-[calc(100vw-2rem)] overflow-hidden p-0 motion-reduce:animate-none", isSpotTab ? "w-[440px]" : "w-[312px]")}
         >
           {content}
         </PopoverContent>
@@ -355,7 +405,7 @@ export const SettingsModal = ({
           showCloseButton={false}
           aria-labelledby={titleId}
           aria-describedby={undefined}
-          className="w-[calc(100vw-1.5rem)] max-w-[512px] gap-0 overflow-hidden rounded-[22px] border-border/80 bg-card p-0"
+          className={cn("w-[calc(100vw-1.5rem)] gap-0 overflow-hidden rounded-[22px] border-border/80 bg-card p-0", isSpotTab ? "max-w-[512px]" : "max-w-[312px]")}
         >
           {content}
         </DialogContent>

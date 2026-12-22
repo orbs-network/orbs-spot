@@ -80,6 +80,12 @@ html[data-layout="reference"] :is(
 html[data-layout="reference"] [data-icon-button] {
   --orbs-icon-background: transparent;
 }
+html[data-layout="reference"] [data-icon-button][data-custom-slippage] {
+  --orbs-icon-background: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+html[data-layout="reference"] [data-icon-button][data-custom-slippage="high"] {
+  --orbs-icon-background: color-mix(in oklab, var(--color-amber-500) 10%, transparent);
+}
 html[data-layout="reference"] [data-icon-button][data-variant="default"] {
   --orbs-icon-background: var(--orbs-primary-gradient);
 }

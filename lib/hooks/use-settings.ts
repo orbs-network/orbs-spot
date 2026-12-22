@@ -10,10 +10,8 @@ export const useSettings = () => {
   const priceProtection = useUserStore((state) => state.priceProtection);
   const priceProtectionMode = useUserStore((state) => state.priceProtectionMode);
   const setPriceProtection = useUserStore((state) => state.setPriceProtection);
-  const resolvedSlippage = resolvePercent(slippage, DEFAULT_SLIPPAGE);
+  const resolvedSlippage = slippageMode === "auto" ? DEFAULT_SLIPPAGE : resolvePercent(slippage, DEFAULT_SLIPPAGE);
   const resolvedPriceProtection = resolvePercent(priceProtection, DEFAULT_PRICE_PROTECTION);
-  const resolvedSlippageMode =
-    slippageMode ?? (resolvedSlippage === DEFAULT_SLIPPAGE ? "auto" : "custom");
   const resolvedPriceProtectionMode =
     priceProtectionMode ??
     (resolvedPriceProtection === DEFAULT_PRICE_PROTECTION ? "auto" : "custom");
@@ -21,7 +19,7 @@ export const useSettings = () => {
   return useMemo(
     () => ({
       slippage: resolvedSlippage,
-      slippageMode: resolvedSlippageMode,
+      slippageMode,
       setSlippage,
       priceProtection: resolvedPriceProtection,
       priceProtectionMode: resolvedPriceProtectionMode,
@@ -31,7 +29,7 @@ export const useSettings = () => {
       resolvedPriceProtection,
       resolvedPriceProtectionMode,
       resolvedSlippage,
-      resolvedSlippageMode,
+      slippageMode,
       setPriceProtection,
       setSlippage,
     ]

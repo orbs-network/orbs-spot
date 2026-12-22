@@ -1,7 +1,9 @@
 "use client";
+import { approvalTokenSymbol } from "@/lib/spot/token-utils";
 
 import { OrderSettlementError } from "./settlement.ts";
 
+import { getWrappedNativeCurrency } from "@/lib/utils";
 import { toast } from "sonner";
 import { OrderStatus, type Order, type Token } from "@orbs-network/spot-ui";
 import { dismissTransactionRejectedToast } from "@/lib/tx-rejection";
@@ -13,8 +15,14 @@ import { formatDisplayAmount } from "@/lib/token-display";
 import { createLoadingToast } from "@/lib/loading-toast";
 import { getSwapReceipt } from "./receipt";
 
+const SLIPPAGE_RETRY_HINT =
+  "Increasing Max slippage in settings may help your swap go through if prices move, but you could receive less.";
+
 const getReadableSwapError = (error: unknown) => {
   if (!(error instanceof Error)) return "The swap could not be completed. Please try again.";
+  if (/slippage (?:tolerance )?(?:exceeded|too low)|price moved beyond|insufficient output amount/i.test(error.message)) {
+    return `Try a fresh quote. ${SLIPPAGE_RETRY_HINT}`;
+  }
   if (/^(Quote|Wallet|Swap confirmation|Swap status)/.test(error.message) || /history|cancelled|expired|unconfirmed|tracking|wrapped/i.test(error.message)) return error.message;
   const message = error.message.toLowerCase();
   if (message.includes("quote")) return "The quote expired or could not be refreshed. Try again with a fresh quote.";
@@ -42,6 +50,7 @@ export function createSwapToasts({ id, inputSymbol, outputSymbol, inputAmount, o
   publishToast?: (show: () => void) => void;
   publishSuccessToast?: (show: () => void) => void;
 }) {
+  const approvalSymbol = approvalTokenSymbol(inputCurrency?.address, inputSymbol, getWrappedNativeCurrency(chainId)?.symbol);
   const input = { token: inputCurrency ? { ...inputCurrency } : { symbol: inputSymbol }, amount: inputAmount };
   const output = { token: outputCurrency ? { ...outputCurrency } : { symbol: outputSymbol }, amount: outputAmount };
   const outputDecimals = outputCurrency?.decimals;
@@ -102,10 +111,10 @@ export function createSwapToasts({ id, inputSymbol, outputSymbol, inputAmount, o
       loading(`Wrapping ${inputSymbol}`, "Waiting for confirmation");
     },
     onWrapSuccess: () => loading("Preparing swap"),
-    onApproveRequest: () => loading(`Approving ${inputSymbol}`, "Confirm token spending in your wallet."),
+    onApproveRequest: () => loading(`Approving ${approvalSymbol}`, "Confirm token spending in your wallet."),
     onApproveConfirming: (hash?: string) => {
       rememberTransaction("Approval transaction", hash);
-      loading(`Approving ${inputSymbol}`, "Waiting for confirmation");
+      loading(`Approving ${approvalSymbol}`, "Waiting for confirmation");
     },
     onApproveSuccess: () => loading("Preparing swap"),
     onSwapRequest: (quote: { outputAmount: string; outputAmountUsd?: string; minimumOutputAmount: string }) => {
@@ -135,7 +144,7 @@ export function createSwapToasts({ id, inputSymbol, outputSymbol, inputAmount, o
       }
       rememberTransaction("Swap transaction", order && getFillTransactionHash(order));
       const expired = order?.status === OrderStatus.Expired || (!order && error instanceof OrderSettlementError && error.reason === "expired");
-      const message = expired ? "Swap order expired before completion. Please try again with a new quote."
+      const message = expired ? `Your swap expired. Try a fresh quote. ${SLIPPAGE_RETRY_HINT}`
         : order?.status === OrderStatus.Cancelled ? "Swap order was cancelled." : getReadableSwapError(error);
       const title = order?.status === OrderStatus.Open ? "Swap status uncertain" : "Failed to swap";
       publishPreview(title, "error", message, order);
@@ -143,10 +152,10 @@ export function createSwapToasts({ id, inputSymbol, outputSymbol, inputAmount, o
         id, description: details(message), duration: 12_000, closeButton: true,
       }));
     },
-    onTransactionRejected: () => {
+    onTransactionRejected: (reviewOpen: boolean) => {
       publishPreview("Swap not submitted", "error", "Request declined in your wallet.");
       publishToast(() => {
-        if (transactions.size) toast.info("Swap not submitted", {
+        if (!reviewOpen && transactions.size) toast.info("Swap not submitted", {
           id, description: details("Request declined in your wallet."), duration: 12_000, closeButton: true,
         });
         else dismissTransactionRejectedToast({ id });

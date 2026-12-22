@@ -14,7 +14,7 @@ import { useDeveloperMode } from "@/lib/hooks/use-developer-mode";
 
 export function InputErrorPanel() {
   const t = useTranslations();
-  const error = useInputErrors();
+  const { primary: error } = useInputErrors();
   const client = useClient();
   const { market } = useOrderModel();
   const message = formatInputError(error, t);

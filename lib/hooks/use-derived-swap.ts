@@ -37,10 +37,6 @@ export const useDerivedSwap = () => {
     isLoading: isLoadingTrade,
     refetch: refetchTrade,
     usesSpotQuote,
-    quoteSlippage,
-    isLoadingSlippage,
-    slippageTokenAddress,
-    slippageAmountUsd,
   } = useTrade(inputCurrency, outputCurrency, parsedQuoteAmount, amountSide);
 
   const directConversion = nativeConversion && !usesSpotQuote;
@@ -95,10 +91,6 @@ export const useDerivedSwap = () => {
       refetchTrade,
       outputAmount,
       usesSpotQuote,
-      quoteSlippage,
-      isLoadingSlippage,
-      slippageTokenAddress,
-      slippageAmountUsd,
       nativeConversion,
     }),
     [
@@ -116,10 +108,6 @@ export const useDerivedSwap = () => {
       trade,
       quoteUsd,
       usesSpotQuote,
-      quoteSlippage,
-      isLoadingSlippage,
-      slippageTokenAddress,
-      slippageAmountUsd,
       nativeConversion,
     ]
   );

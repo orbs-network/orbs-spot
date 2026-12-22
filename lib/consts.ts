@@ -418,7 +418,7 @@ export const CHAIN_LOGO_URLS = {
   [megaethChain.id]: "https://icons.llamao.fi/icons/chains/rsz_megaeth",
 } satisfies Record<number, string>;
 
-export const DEFAULT_SLIPPAGE = 0.5;
+export const DEFAULT_SLIPPAGE = 0.75;
 
 export const DEFAULT_PRICE_PROTECTION = 3;
 

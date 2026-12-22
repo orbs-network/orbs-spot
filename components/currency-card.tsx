@@ -23,6 +23,7 @@ type Props = {
   side?: "input" | "output";
   title?: string;
   titleAction?: ReactNode;
+  footer?: ReactNode;
   isLoading?: boolean;
   usdLoading?: boolean;
   statusText?: string;
@@ -99,6 +100,7 @@ export function CurrencyCard({
   usdValue,
   title,
   titleAction,
+  footer,
   isLoading = false,
   usdLoading = isLoading,
   statusText,
@@ -109,7 +111,7 @@ export function CurrencyCard({
   return (
     <>
       {!disabled && side === "input" && onAmountChange && <PercentageButtons onAmountChange={onAmountChange} currency={currency} />}
-      <FormPanel data-currency-card className="group relative flex min-w-0 flex-col gap-2 bg-secondary/55 transition-colors focus-within:ring-1 focus-within:ring-primary/40">
+      <FormPanel data-currency-card className="group relative has-[[data-currency-footer]]:overflow-clip flex min-w-0 flex-col gap-2 bg-secondary/55 transition-colors focus-within:ring-1 focus-within:ring-primary/40">
         <div data-currency-card-header className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <p className="text-sm font-medium text-muted-foreground">{title}</p>
@@ -130,6 +132,7 @@ export function CurrencyCard({
               placeholder="0"
               disabled={disabled}
               decimalScale={currency?.decimals ?? 18}
+              compactOnBlur={side !== "input"}
               value={amount}
               onChange={onAmountChange ?? (() => {})}
               className={`min-w-0 text-[30px] font-medium leading-none ${isLoading ? "text-transparent placeholder:text-transparent" : ""}`}
@@ -163,6 +166,7 @@ export function CurrencyCard({
           )}
           <Balance currency={currency} onAmountChange={side === "input" ? onAmountChange : undefined} />
         </div>
+        {footer}
       </FormPanel>
     </>
   );

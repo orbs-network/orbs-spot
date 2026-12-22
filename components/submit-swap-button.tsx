@@ -5,6 +5,9 @@ import { DEFAULT_CHAIN_ID } from "@/lib/consts";
 import { toast } from "sonner";
 import { getNetworkLabel } from "./network-label";
 import { useDerivedSwap } from "@/lib/hooks/use-derived-swap";
+import { useBestTradeSwapStore } from "@/lib/hooks/store";
+import { SwapStatus } from "@/lib/types";
+import { isNativeAddress } from "@/lib/spot/token-utils";
 import { useBalance } from "@/lib/hooks/use-balances";
 import BN from "bignumber.js";
 import { useMemo } from "react";
@@ -113,6 +116,9 @@ const ValidatedSubmitSwapButton = ({
     trade,
     quoteUsd,
   } = useDerivedSwap();
+  const wrappingSwap = useBestTradeSwapStore(({ status, review }) =>
+    status === SwapStatus.LOADING && isNativeAddress(review?.inputCurrency.address),
+  );
   const inputBalance = useBalance(inputCurrency);
   const inputTokenBalance = inputBalance.wei;
   const priceUnavailable = quoteUsd.inputAmountUsd === undefined;
@@ -148,7 +154,7 @@ const ValidatedSubmitSwapButton = ({
       return t("fetchingQuote");
     }
     if (inputBalance.isUnavailable) return "Balance unavailable";
-    if (insufficientBalance) {
+    if (insufficientBalance && !wrappingSwap) {
       return t("insufficientFunds");
     }
     if (quoteError) return "Quote unavailable";
@@ -162,6 +168,7 @@ const ValidatedSubmitSwapButton = ({
     enterAmount,
     inputBalance.isUnavailable,
     insufficientBalance,
+    wrappingSwap,
     text,
     t,
     isLoadingTrade,

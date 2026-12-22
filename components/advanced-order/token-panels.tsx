@@ -1,6 +1,6 @@
 "use client";
 
-import { useOutputAmount, useTrades, useDuration, useFillDelay, useOrderForm } from "./use-order-form";
+import { useInputErrors, useOutputAmount, useTrades, useDuration, useFillDelay, useOrderModel, useOrderForm } from "./use-order-form";
 
 import { CurrencyCard } from "@/components/currency-card";
 import { FormLabel } from "@/components/ui/form-label";
@@ -27,7 +27,8 @@ export function TokenPanel({ isSource }: { isSource: boolean }) {
   const { inputCurrency, outputCurrency, inputAmount } = useDerivedSwap();
   const { amount: { ui: dstAmount }, isLoading } = useOutputAmount();
   const { handleCurrencyChange, setInputAmount } = useActionHandlers();
-  const { errors, values, inputAmount: formInputAmount, outputAmount: formOutputAmount } = useOrderForm();
+  const errors = useInputErrors();
+  const { inputAmount: formInputAmount, outputAmount: formOutputAmount } = useOrderForm();
 
   const onTokenChange = useCallback(
     (currency: string) => {
@@ -45,7 +46,7 @@ export function TokenPanel({ isSource }: { isSource: boolean }) {
       amount={isSource ? inputAmount : displayTokenAmount(dstAmount, outputCurrency?.symbol, outputCurrency?.decimals)}
       usdValue={isSource ? formInputAmount.usd : formOutputAmount.usd}
       usdLoading={!isSource && isLoading}
-      title={isSource ? t("from") : values.isMarketOrder ? "Estimated receive" : "To (est.)"}
+      title={isSource ? t("from") : t("to")}
       disabled={!isSource}
       isLoading={!isSource && Boolean(isLoading)}
     />
@@ -236,17 +237,20 @@ function TimeInputPanel({ kind, disabledReason }: { kind: "duration" | "fillDela
 }
 
 export function OrderSchedule() {
-  const { schedule, orderType } = useOrderForm();
+  const { form: { schedule, orderType }, input } = useOrderModel();
 
   if (orderType === OrderType.TWAP) {
     return (
-      <div data-twap-schedule className="contents">
-        <TradesPanel />
-        <TimeInputPanel
-          kind="fillDelay"
-          disabledReason={schedule.totalTrades === 1 ? "Time between trades only applies when there are two or more trades. This order executes once. Increase Total trades to set an interval." : undefined}
-        />
-      </div>
+      <>
+        <div data-twap-schedule className="contents">
+          <TradesPanel />
+          <TimeInputPanel
+            kind="fillDelay"
+            disabledReason={schedule.totalTrades === 1 ? "Time between trades only applies when there are two or more trades. This order executes once. Increase Total trades to set an interval." : undefined}
+          />
+        </div>
+        {input.orderDuration && <TimeInputPanel kind="duration" />}
+      </>
     );
   }
 

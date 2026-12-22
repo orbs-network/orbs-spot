@@ -85,6 +85,23 @@
   padding-right: 8px;
 }
 
+/* Keep the spinner beside the title and let the token pair span both columns. */
+.viewport[data-sonner-toaster] [data-sonner-toast][data-type="loading"]:has([data-toast-pair]) {
+  --toast-icon-margin-start: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  row-gap: 2px;
+}
+
+.viewport [data-sonner-toast][data-type="loading"] [data-content]:has([data-toast-pair]) {
+  display: contents;
+}
+
+.viewport [data-sonner-toast][data-type="loading"] [data-description]:has([data-toast-pair]) {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
 /* Sonner can retain a loading description when a terminal update omits one. */
 .viewport [data-sonner-toast]:not([data-type="loading"]) [data-loading-toast-close] {
   display: none;

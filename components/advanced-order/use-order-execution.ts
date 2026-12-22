@@ -95,7 +95,7 @@ export function useOrderExecution() {
     useOrderSubmitFlowStore.getState().setPendingWrappedInputAddress(undefined);
   }, []);
 
-  const submitOrder = useCallback((onSubmitted?: () => void) => {
+  const submitOrder = useCallback((onSigned?: () => void) => {
     const executionClient = client.data;
     const submissionToast = deferredToast.current?.isDeferred()
       ? deferredToast.current
@@ -202,9 +202,6 @@ export function useOrderExecution() {
             releaseWallet?.();
             releaseWallet = undefined;
           }
-          // Close while the last pending snapshot is still visible. The success
-          // snapshot would otherwise flash during the dialog's exit transition.
-          if (execution.phase === ExecutionPhase.SUCCESS && currentSubmission.isCurrent()) onSubmitted?.();
           currentSubmission.publish(execution);
           wrapTxHash = execution.wrapTxHash ?? wrapTxHash;
           approvalTxHash = execution.approvalTxHash ?? approvalTxHash;
@@ -228,6 +225,7 @@ export function useOrderExecution() {
               : "Checking token allowance";
             publishPreview("Creating order", "pending", instruction);
             submissionToast.publish(() => loadingToast.show("Creating order", { description: toastDetails(instruction) }));
+            if (execution.phase === ExecutionPhase.SUBMITTING && currentSubmission.isCurrent()) onSigned?.();
           } else if (execution.phase === ExecutionPhase.REJECTED) {
             publishPreview("Order not placed", "error", "Request declined in your wallet.");
             if (!confirmedWrappedSymbol && !wrapTxHash && !approvalTxHash) submissionToast.publish(() => toast.dismiss(currentToastId));

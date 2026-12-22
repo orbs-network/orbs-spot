@@ -17,6 +17,8 @@
 .root[data-open="true"] .collapse { grid-template-rows: 1fr; opacity: 1; }
 .clip { min-height: 0; overflow: hidden; }
 .rows { display: flex; flex-direction: column; padding-block: 0 8px; }
+.root:global([data-swap-quote-summary]) :is(.trigger, .detailsTrigger) { min-height: var(--detail-row-height); }
+.root:global([data-swap-quote-summary]) .rows { padding-block: 0; }
 .rows :global([data-detail-row]) { min-height: var(--detail-row-height); font-size: 12px; gap: 6px 12px; }
 .rows > p { display: flex; align-items: center; min-height: var(--detail-row-height); }
 .rows :global([data-detail-row]) > :last-child { color: var(--foreground); font-weight: 400; }

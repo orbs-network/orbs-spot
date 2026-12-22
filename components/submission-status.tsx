@@ -16,27 +16,31 @@ export type SubmissionStep = {
 const STEP_ICONS = { wrap: ArrowDownUpIcon, approve: ShieldCheckIcon, sign: FilePenLineIcon };
 
 // Orders and swaps supply their own step plan; presentation stays identical.
-export function SubmissionSteps({ steps, activeStep, instruction }: {
+export function SubmissionSteps({ steps, activeStep, instruction, failed, showStatus }: {
   steps: SubmissionStep[];
   activeStep: number;
   instruction?: string;
+  failed?: boolean;
+  showStatus?: boolean;
 }) {
   if (!steps.length) return null;
   return <ol data-submission-steps aria-label="Submission steps" className={styles.stepper}>
     {steps.map((step, index) => {
       const state = index < activeStep ? "completed"
-        : index === activeStep ? "active" : "upcoming";
-      const stateLabel = state === "completed" ? "Done" : state === "active" ? "Active" : "Upcoming";
+        : index === activeStep ? failed ? "failed" : "active" : "upcoming";
+      const stateLabel = state === "completed" ? "Completed" : state === "active" ? "Active" : state === "failed" ? "Stopped" : "Pending";
       const Icon = STEP_ICONS[step.action];
       return <li key={step.id} data-submission-step={step.id} data-state={state} aria-current={state === "active" ? "step" : undefined} className={styles.step}>
         <span data-submission-step-icon aria-hidden="true" className={styles.stepMarker}>
           {state === "active" ? <Icon className="size-3.5" strokeWidth={1.8} />
+            : state === "failed" ? <AlertTriangleIcon className="size-3.5 text-destructive" />
             : state === "completed" ? <CheckIcon className="size-3.5" strokeWidth={2} />
             : <span className={styles.stepDot} />}
         </span>
         <div className={styles.stepCopy}>
           <h3 className={styles.stepTitle}>{step.title}</h3>
           <p data-submission-detail className={styles.stepInstruction}>
+            {showStatus && state === "active" && step.transactionHash && <span className="block">{instruction}</span>}
             {step.transactionHash ? step.transactionUrl ? <a data-submission-transaction href={step.transactionUrl} target="_blank" rel="noopener noreferrer" title={step.transactionHash} aria-label={`View ${step.title} transaction ${step.transactionHash}`} className={styles.stepLink}>
               Transaction hash<ExternalLinkIcon aria-hidden="true" className="size-3" />
             </a> : <span data-submission-transaction title={step.transactionHash}>Transaction hash</span>
@@ -44,9 +48,9 @@ export function SubmissionSteps({ steps, activeStep, instruction }: {
           </p>
         </div>
         <span className="sr-only">{stateLabel}</span>
-        <span data-submission-step-counter data-hidden={state !== "active" || undefined} aria-hidden={state !== "active" || undefined} className={styles.stepCounter}>
+        <span data-submission-step-counter data-hidden={(!showStatus && state !== "active") || undefined} aria-hidden={state !== "active" || undefined} className={styles.stepCounter}>
           {state === "active" && <Spinner data-submission-loader aria-hidden="true" role="presentation" className="size-4 motion-reduce:animate-none" />}
-          {steps.length > 1 && <>Step {index + 1} of {steps.length}</>}
+          {showStatus && state !== "active" ? stateLabel : steps.length > 1 && <>Step {index + 1} of {steps.length}</>}
         </span>
       </li>;
     })}

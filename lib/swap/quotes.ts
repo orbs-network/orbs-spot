@@ -24,7 +24,7 @@ export function matchesSpotSwapQuoteAmount(
 
 /** One request identity shared by previews, review refreshes, and developer tools. */
 export function spotSwapQuoteQueryOptions(
-  client: Pick<SpotClient, "partner" | "chainId" | "getQuote" | "apiUrl"> | undefined,
+  client: Pick<SpotClient, "partner" | "platform" | "chainId" | "getQuote" | "apiUrl"> | undefined,
   account: string,
   inputCurrency: Currency | undefined,
   outputCurrency: Currency | undefined,
@@ -37,7 +37,7 @@ export function spotSwapQuoteQueryOptions(
   const inToken = isNativeAddress(source) ? wrappedNativeTokenAddress ?? "" : source;
   const outToken = outputCurrency?.address ?? "";
   return queryOptions({
-    queryKey: [...SPOT_SWAP_QUOTE_KEY, client?.apiUrl, client?.partner, client?.chainId, account.toLowerCase(), source.toLowerCase(), inToken.toLowerCase(), outToken.toLowerCase(), amountSide, rawAmount, slippage, "-1"],
+    queryKey: [...SPOT_SWAP_QUOTE_KEY, client?.apiUrl, client?.partner, client?.platform, client?.chainId, account.toLowerCase(), source.toLowerCase(), inToken.toLowerCase(), outToken.toLowerCase(), amountSide, rawAmount, slippage, "-1"],
     queryFn: async ({ signal }): Promise<BestTradeQuote> => {
       if (!client) throw new Error("Spot configuration is not ready. Retry before requesting a quote");
       if (!inToken || !outToken || !/^\d+$/.test(rawAmount) || BigInt(rawAmount) <= BigInt(0)) {

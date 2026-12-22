@@ -41,3 +41,16 @@ test("the catalog remains complete while selector results are capped at 40", asy
   assert.equal(useCurrencies().currencies.length, 40);
   assert.deepEqual(useCurrencies("Token 55").currencies.map(item => item.name), ["Token 55"]);
 });
+
+test("CoinGecko logos prefer large for selected tokens and standard for list rows, then the original", () => {
+  const { getTokenLogoSources, getTokenLogoScale } = load("lib/token-logos.ts");
+  const logoUrl = "https://assets.coingecko.com/coins/images/51281/thumb/GDN_USDG_Token_200x200.png?1730484111";
+  const large = logoUrl.replace("/thumb/", "/large/");
+  const standard = logoUrl.replace("/thumb/", "/standard/");
+  assert.deepEqual(getTokenLogoSources({ logoUrl }), [large, logoUrl]);
+  assert.deepEqual(getTokenLogoSources({ logoUrl, size: "standard" }), [standard, logoUrl]);
+  assert.deepEqual(getTokenLogoSources({ logoUrl: large }), [large]);
+  assert.equal(getTokenLogoScale("https://assets.coingecko.com/coins/images/39713/standard/WETH.PNG"), 1.5);
+  const other = logoUrl.replace("assets.coingecko.com", "example.org");
+  assert.deepEqual(getTokenLogoSources({ logoUrl: other }), [other]);
+});

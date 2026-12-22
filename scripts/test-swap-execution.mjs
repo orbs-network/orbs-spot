@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createClient, isQuoteFresh, SpotError } from "@orbs-network/spot-ui";
-import { createSwapExecutor, SwapQuoteReapprovalRequiredError } from "../lib/swap/execution.ts";
+import { createSwapExecutor, planSwapSteps, SwapQuoteReapprovalRequiredError } from "../lib/swap/execution.ts";
+import { spotSwapQuoteQueryOptions } from "../lib/swap/quotes.ts";
 import { toBestTradeQuote } from "../lib/swap/quote-review.ts";
 import { formatSpotSwapSdkFlow, formatSpotSwapSdkStep } from "../features/developer-tools/snippets/sdk-flow-examples.ts";
 import ts from "typescript";
+import { validPercent, validSwapSlippage } from "../lib/percent-settings.ts";
+import { approvalTokenSymbol } from "../lib/spot/token-utils.ts";
 
 const native = "0x" + "0".repeat(40);
 const account = "0x" + "a".repeat(40);
@@ -18,17 +21,18 @@ const config = {
   order: { spender: contract, permitted: {}, witness: { chainid: 137, exchange: { adapter: contract }, input: {}, output: {} } },
 };
 
-async function setup(t, { initialAge = 0, walletDelay = 0, signDelay = 0, refreshed = {}, failRefresh = false, preparedMinimum, preparedInput, prepareDelay = 0, finalWalletDelay = 0 } = {}) {
+async function setup(t, { slippage = request.slippage, initialAge = 0, walletDelay = 0, signDelay = 0, refreshed = {}, failRefresh = false, preparedMinimum, preparedInput, prepareDelay = 0, finalWalletDelay = 0 } = {}) {
   t.mock.timers.enable({ apis: ["Date"], now: 1_900_000_000_000 });
   const calls = { wraps: 0, approvals: 0, refreshes: 0, signatures: [], posts: [] };
   t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (new URL(url).pathname === "/orbs-network/spot/master/config.json") return Response.json({ "*": { feeBps: 25 } });
     if (new URL(url).pathname === "/quote") {
       assert.equal(calls.approvals, 1, "wait for wallet transactions before refreshing");
       assert.equal(calls.signatures.length, 0, "never refresh a signed order");
       const body = JSON.parse(options.body);
       assert.equal(body.inAmount, request.inAmount);
       assert.equal(body.outAmount, undefined);
-      assert.equal(body.slippage, 50);
+      assert.equal(body.slippage, Math.round(slippage * 100));
       assert.equal(body.user, request.user);
       calls.refreshes++;
       if (failRefresh) return Response.json({ message: "Unavailable" }, { status: 503 });
@@ -63,7 +67,7 @@ async function setup(t, { initialAge = 0, walletDelay = 0, signDelay = 0, refres
       },
     },
     intent: { account, chainId: 137, inputToken, originalInputToken: native, outputToken, amount: "100", native: true },
-    quote: toBestTradeQuote({ ...quote(), requestedOutAmount: "198", receivedAt: Date.now() - initialAge }, native),
+    quote: toBestTradeQuote({ ...quote(), request: { ...request, slippage }, requestedOutAmount: "198", receivedAt: Date.now() - initialAge }, native),
     assertWallet: async () => {
       if (preparedOnce && calls.signatures.length === 0) t.mock.timers.tick(finalWalletDelay);
     },
@@ -276,4 +280,123 @@ test("generated flow requires a journal guard, and the shared submission step do
     client: { submitSwap() { sends++; } },
   }), error => error.code === "ORDER_EXPIRED");
   assert.equal(sends, 0);
+});
+
+test("the preview includes only required wallet actions", () => {
+  assert.deepEqual(planSwapSteps(true, false), ["WRAP", "APPROVE", "SWAP"]);
+  assert.deepEqual(planSwapSteps(true, true), ["WRAP", "SWAP"]);
+  assert.deepEqual(planSwapSteps(false, false), ["APPROVE", "SWAP"]);
+  assert.deepEqual(planSwapSteps(false, true), ["SWAP"]);
+});
+
+test("retry approval after rejection without repeating a confirmed wrap", async t => {
+  const { execute, calls } = await setup(t);
+  await assert.rejects(execute({ approve: async () => { throw new Error("declined"); } }), /declined/);
+  await execute({ reuseConfirmedWrap: true, onPlan: steps => assert.deepEqual(steps, ["APPROVE", "SWAP"]) });
+  assert.equal(calls.wraps, 1);
+  assert.equal(calls.approvals, 1);
+  assert.equal(calls.posts.length, 1);
+});
+
+test("retry signing after rejection without repeating either transaction", async t => {
+  const { execute, calls } = await setup(t);
+  await assert.rejects(execute({ sign: async () => { throw new Error("declined"); } }), /declined/);
+  await execute({ reuseConfirmedWrap: true, reuseConfirmedApproval: true,
+    onPlan: steps => assert.deepEqual(steps, ["SWAP"]) });
+  assert.equal(calls.wraps, 1);
+  assert.equal(calls.approvals, 1);
+  assert.equal(calls.posts.length, 1);
+});
+
+test("input and output quotes use the selected percentage regardless of amount", async () => {
+  for (const side of ["input", "output"]) {
+    for (const amount of ["1", "100000000000000000000"]) {
+      for (const slippage of [0.1, 0.5, 1, 2.37]) {
+        const client = {
+          partner: request.partner, chainId: request.chainId,
+          async getQuote(args) {
+            assert.equal(args.slippage, slippage);
+            assert.equal(args[side === "input" ? "inAmount" : "outAmount"], amount);
+            return { ...quote(), request: { ...request, slippage, inAmount: args.inAmount ?? "100" },
+              requestedOutAmount: args.outAmount };
+          },
+        };
+        const options = spotSwapQuoteQueryOptions(client, account, { address: inputToken },
+          { address: outputToken }, amount, slippage, undefined, side);
+        const reviewed = await options.queryFn({ signal: new AbortController().signal });
+        assert.equal(reviewed.slippage, slippage);
+      }
+    }
+  }
+});
+
+test("a custom slippage survives quote refresh and signing", async t => {
+  const { execute, calls } = await setup(t, { slippage: 2.37, initialAge: 60_001 });
+  await execute();
+  assert.equal(calls.refreshes, 1);
+  assert.equal(Number(calls.signatures[0].typedData.message.witness.slippage), 237);
+});
+
+for (const isNative of [false, true]) {
+  test(`insufficient ${isNative ? "native" : "ERC-20"} balance stops before wrap or approval`, async t => {
+    const { execute, calls } = await setup(t);
+    const source = isNative ? native : inputToken;
+    await assert.rejects(execute({
+      intent: { account, chainId: 137, inputToken, originalInputToken: source, outputToken, amount: "100", native: isNative },
+      quote: toBestTradeQuote(quote(), source),
+      hasInputBalance: async amount => {
+        assert.equal(amount, "100");
+        return false;
+      },
+    }), /Insufficient input balance/);
+    assert.equal(calls.wraps, 0);
+    assert.equal(calls.approvals, 0);
+    assert.equal(calls.signatures.length, 0);
+    assert.equal(calls.posts.length, 0);
+  });
+}
+
+test("a confirmed wrap does not require a second native balance", async t => {
+  const { execute, calls } = await setup(t);
+  await execute({ reuseConfirmedWrap: true, hasInputBalance: async () => false });
+  assert.equal(calls.wraps, 0);
+  assert.equal(calls.posts.length, 1);
+});
+
+test("swap slippage respects the SDK limit independently of price protection", () => {
+  assert.equal(validSwapSlippage(0), true);
+  assert.equal(validSwapSlippage(50), true);
+  assert.equal(validSwapSlippage(50.01), false);
+  assert.equal(validSwapSlippage(99.99), false);
+  assert.equal(validPercent(99.99), true);
+});
+
+test("approval labels use the wrapped symbol only for native input", () => {
+  assert.equal(approvalTokenSymbol(native, "ETH", "WETH"), "WETH");
+  assert.equal(approvalTokenSymbol("0x" + "e".repeat(40), "POL", "WPOL"), "WPOL");
+  assert.equal(approvalTokenSymbol(inputToken, "USDC", "WETH"), "USDC");
+});
+
+test("platform quotes use feeBps and cache separately by platform", async t => {
+  const fees = {
+    current: { feeBps: 49.8 },
+    zeroFee: { feeBps: 0 },
+    invalid: { feeBps: "unknown" },
+  };
+  t.mock.method(globalThis, "fetch", async url => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith("/config.json")) return Response.json({ "*": { feeBps: 25 } });
+    if (pathname === "/config") return Response.json(config);
+    assert.ok(pathname.startsWith("/platforms/"));
+    return Response.json(fees[pathname.split("/").at(-1)]);
+  });
+  const clientFor = platform => createClient("launch", 137, { platform, disableAnalytics: true });
+  const current = await clientFor("current");
+  const zeroFee = await clientFor("zeroFee");
+  assert.equal(current.platformFeeBps, 49.8);
+  assert.equal(zeroFee.platformFeeBps, 0);
+  await assert.rejects(clientFor("invalid"), /Invalid platform fee/);
+  const key = client => spotSwapQuoteQueryOptions(client, account, { address: inputToken },
+    { address: outputToken }, "100", 0.75).queryKey;
+  assert.notDeepEqual(key(current), key(zeroFee));
 });

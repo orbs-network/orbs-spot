@@ -11,7 +11,6 @@ type ReviewQuote = ReturnType<typeof useDerivedSwap> & { quote: BestTradeQuote |
 export type SwapReviewSnapshot = {
   state: ReturnType<typeof useBestTradeSwapStore.getState>;
   quote: ReviewQuote;
-  isPreparing: boolean;
   walletBusy: boolean;
 };
 

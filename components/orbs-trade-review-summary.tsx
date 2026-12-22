@@ -35,7 +35,7 @@ function ReviewAssetRow({ asset, label }: { asset: ReviewAsset; label: string })
 
 export function OrbsTradeReviewSummary({ pay, receive, layout = "review" }: { pay: ReviewAsset; receive: ReviewAsset; layout?: TradeReviewLayout }) {
   return (
-    <section data-orbs-trade-summary className={layout === "submission" ? styles.submissionSummary : undefined} aria-label="Trade amounts">
+    <section data-orbs-trade-summary className={layout === "submission" ? styles.submissionSummary : styles.reviewSummary} aria-label="Trade amounts">
       <ReviewAssetRow asset={pay} label="From" />
       <div data-review-direction aria-hidden="true"><ArrowDownIcon className="size-[18px]" /></div>
       <ReviewAssetRow asset={receive} label="To" />

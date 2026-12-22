@@ -26,11 +26,24 @@ export function normalizeTokenLogoUrl(value: unknown): string | undefined {
 export function getTokenLogoScale(src?: string): number {
   return src && (
     /^https:\/\/tokens-data\.1inch\.io\/images\/0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2\.png(?:\?|$)/i.test(src) ||
-    /^https:\/\/assets\.coingecko\.com\/coins\/images\/39713\/(?:thumb|small|large)\/WETH\.PNG(?:\?|$)/i.test(src)
+    /^https:\/\/assets\.coingecko\.com\/coins\/images\/39713\/(?:thumb|small|standard|large)\/WETH\.PNG(?:\?|$)/i.test(src)
   ) ? 1.5 : 1;
 }
 
-export function getTokenLogoSources({ currency, logoUrl }: { currency?: Pick<Currency, "chainId" | "address" | "logoUrl" | "logoFallbackUrls">; logoUrl?: string }): string[] {
+export type TokenLogoSize = "standard" | "large";
+
+function preferredLogoUrl(url: string, size: TokenLogoSize) {
+  return url.replace(
+    /^(https:\/\/assets\.coingecko\.com\/coins\/images\/\d+\/)(?:thumb|small|standard)\//,
+    `$1${size}/`,
+  );
+}
+
+export function getTokenLogoSources({ currency, logoUrl, size = "large" }: {
+  currency?: Pick<Currency, "chainId" | "address" | "logoUrl" | "logoFallbackUrls">;
+  logoUrl?: string;
+  size?: TokenLogoSize;
+}): string[] {
   const chain = currency?.chainId ? ASSET_CHAINS[currency.chainId] : undefined;
   const address = currency?.address;
   const assetLogo = chain && address && isAddress(address, { strict: false })
@@ -39,7 +52,9 @@ export function getTokenLogoSources({ currency, logoUrl }: { currency?: Pick<Cur
       : `https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/${chain}/assets/${getAddress(address)}/logo.png`
     : undefined;
   return [...new Set([logoUrl, currency?.logoUrl, ...(currency?.logoFallbackUrls ?? []), assetLogo]
-    .map(normalizeTokenLogoUrl).filter((url): url is string => Boolean(url)))];
+    .map(normalizeTokenLogoUrl)
+    .filter((url): url is string => Boolean(url))
+    .flatMap(url => [preferredLogoUrl(url, size), url]))];
 }
 
 /** Avoid repeated broken-image requests while scrolling, but retry transient

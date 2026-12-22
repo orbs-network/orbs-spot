@@ -3,20 +3,24 @@
 import { createContext, useContext, useMemo, useCallback } from "react";
 import {
   calculateOrder,
+  InputErrors,
   invertPriceInput,
   OrderType,
   type CalculateOrderFormParams,
   type TimeUnit,
 } from "@orbs-network/spot-ui";
+import { useSearchParams } from "next/navigation";
 import { useConnection } from "wagmi";
 import { useDerivedSwap } from "@/lib/hooks/use-derived-swap";
 import { useBalance } from "@/lib/hooks/use-balances";
 import { useSettings } from "@/lib/hooks/use-settings";
-import { useSwapStore } from "@/lib/hooks/store";
+import { useOrderSubmitFlowStore, useSwapStore } from "@/lib/hooks/store";
+import { ExecutionStatus } from "@/lib/spot/execution";
+import { isNativeAddress } from "@/lib/spot/token-utils";
 import { useDataChainId } from "@/lib/hooks/use-data-chain-id";
 import { useSpotMarketReferencePrice, useSpotToken } from "./hooks";
 
-import { getOrderDraftKey, usesMarketPrice, type OrderInput } from "@/lib/spot/form";
+import { getOrderDraftKey, parseOrderDuration, usesMarketPrice, type OrderInput } from "@/lib/spot/form";
 import { useSelectedFormTab } from "@/lib/hooks/use-form-tab";
 import { FormTab } from "@/lib/types";
 import { getOrderType } from "./utils";
@@ -32,9 +36,15 @@ export function useCalculatedOrder(orderType: OrderType) {
   const { address } = useConnection();
   // Draft prices and schedules belong to a specific chain, orderType and token pair.
   const key = getOrderDraftKey(chainId, orderType, inputCurrency?.address, outputCurrency?.address);
-  const input = useSwapStore((state) =>
+  const draft = useSwapStore((state) =>
     state.orderDraft.key === key ? state.orderDraft.input : EMPTY_INPUT,
   );
+  const durationParam = useSearchParams().get("orderDuration");
+  const input = useMemo(() => {
+    if (draft.orderDuration) return draft;
+    const orderDuration = parseOrderDuration(durationParam);
+    return orderDuration ? { ...draft, orderDuration } : draft;
+  }, [draft, durationParam]);
   const setOrderInput = useSwapStore((state) => state.setOrderInput);
   // The toggle is a user preference, independent of pair-specific draft prices.
   const limitPriceEnabled = useSwapStore((state) => state.orderLimitPriceEnabled);
@@ -234,7 +244,18 @@ export function useLimitPrice() {
   };
 }
 export function useInputErrors() {
-  return useOrderForm().errors.primary;
+  const { errors } = useOrderForm();
+  const wrappingOrder = useOrderSubmitFlowStore(({ execution }) =>
+    execution.status === ExecutionStatus.LOADING && isNativeAddress(execution.inputToken?.address),
+  );
+  // The native balance drops after wrapping. Only suppress the display error,
+  // leaving SDK validation and submission eligibility unchanged.
+  if (!wrappingOrder || errors.balance?.type !== InputErrors.INSUFFICIENT_BALANCE) return errors;
+  return {
+    ...errors,
+    balance: undefined,
+    primary: errors.primary?.type === InputErrors.INSUFFICIENT_BALANCE ? undefined : errors.primary,
+  };
 }
 export function useDisclaimer() {
   const { selectedTab } = useSelectedFormTab();

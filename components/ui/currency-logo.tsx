@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { createLogoFailureCache, getTokenLogoScale, getTokenLogoSources } from "@/lib/token-logos";
+import { createLogoFailureCache, getTokenLogoScale, getTokenLogoSources, type TokenLogoSize } from "@/lib/token-logos";
 import type { Currency } from "@/lib/types";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Avatar, AvatarFallback } from "./avatar";
@@ -11,6 +11,7 @@ type Props = {
   currency?: Pick<Currency, "chainId" | "address" | "logoUrl" | "logoFallbackUrls" | "symbol" | "name">;
   symbol?: string;
   logoUrl?: string;
+  logoSize?: TokenLogoSize;
   name?: string;
   className?: string;
   fallbackClassName?: string;
@@ -59,6 +60,7 @@ export function CurrencyLogo({
   currency,
   symbol,
   logoUrl,
+  logoSize,
   name,
   className,
   fallbackClassName,
@@ -67,8 +69,8 @@ export function CurrencyLogo({
   const displaySymbol = symbol ?? currency?.symbol ?? "";
   const displayName = name ?? currency?.name ?? displaySymbol;
   const logoSources = useMemo(
-    () => getTokenLogoSources({ currency, logoUrl }),
-    [currency, logoUrl],
+    () => getTokenLogoSources({ currency, logoUrl, size: logoSize }),
+    [currency, logoUrl, logoSize],
   );
   const logoSourcesKey = logoSources.join("\n");
   const [failedState, setFailedState] = useState<{

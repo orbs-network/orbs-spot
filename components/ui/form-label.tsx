@@ -19,7 +19,7 @@ export function InfoTooltip({
   buttonClassName?: string;
   children?: ReactNode;
   iconClassName?: string;
-  tooltip?: string;
+  tooltip?: ReactNode;
 }) {
   if (!tooltip) return null;
 
@@ -58,7 +58,7 @@ export function FormLabel({
   className?: string;
   hint?: ReactNode;
   textClassName?: string;
-  tooltip?: string;
+  tooltip?: ReactNode;
   tooltipAriaLabel?: string;
 }) {
   return (

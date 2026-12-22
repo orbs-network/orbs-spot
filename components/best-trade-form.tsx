@@ -1,4 +1,9 @@
 "use client";
+import { FormLabel } from "@/components/ui/form-label";
+import { getUsdValue } from "@/lib/swap/quote-valuation";
+import { ReceiveBreakdown } from "@/features/swap/receive-breakdown";
+import { formatDisplayAmount } from "@/lib/token-display";
+import { toAmountUI } from "@/lib/utils";
 import { CurrencyCard } from "@/components/currency-card";
 import { ToggleCurrencies } from "@/components/toggle-currencies";
 import { useDerivedSwap } from "@/lib/hooks/use-derived-swap";
@@ -18,10 +23,13 @@ export function SwapBestTradeForm() {
     useDerivedSwap();
   usePartnerRegistrationToast(quoteError);
   const { setInputAmount, setOutputAmount, handleCurrencyChange } = useActionHandlers();
-
+  const quote = !nativeConversion && !isLoadingTrade && !quoteError && !noLiquidity ? trade : undefined;
+  const grossOutput = quote && outputCurrency && amountSide === "input"
+    ? toAmountUI(quote.originalQuote.amountOut, outputCurrency.decimals)
+    : undefined;
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div data-swap-form className="flex flex-col gap-2.5">
       <div data-currency-pair className="flex flex-col gap-1.5">
         <CurrencyCard
           currency={inputCurrency}
@@ -43,8 +51,25 @@ export function SwapBestTradeForm() {
           }
           side="output"
           onAmountChange={setOutputAmount}
-          amount={outputAmount}
-          usdValue={quoteUsd.outputAmountUsd}
+          amount={grossOutput ?? outputAmount}
+          usdValue={grossOutput === undefined ? quoteUsd.outputAmountUsd : getUsdValue(grossOutput, quoteUsd.outputTokenUsdPrice)}
+          footer={quote && outputCurrency && (
+            <div
+              data-currency-footer
+              className="relative isolate -mb-1 w-full space-y-1 pt-2.5 before:absolute before:-inset-x-6 before:top-0 before:-bottom-6 before:-z-10 before:bg-primary/5"
+            >
+              <FormLabel
+                tooltip={<ReceiveBreakdown quote={quote} output={outputCurrency} />}
+                tooltipAriaLabel="Receive amount after fees"
+                textClassName="text-sm font-medium text-foreground"
+              >
+                Receive (incl. fees)
+              </FormLabel>
+              <p className="text-xl font-semibold tabular-nums [overflow-wrap:anywhere]">
+                {formatDisplayAmount(toAmountUI(quote.outAmount, outputCurrency.decimals))} {outputCurrency.symbol}
+              </p>
+            </div>
+          )}
           title={t("to")}
           titleAction={!nativeConversion ? <SpotSwapQuoteDeveloperTrigger /> : undefined}
           isLoading={isLoadingTrade && amountSide === "input"}
@@ -56,12 +81,12 @@ export function SwapBestTradeForm() {
         <span>Could not load a quote. Try again.</span>
         <button type="button" className="shrink-0 text-primary underline focus-visible:outline-2 focus-visible:outline-primary" onClick={() => void refetchTrade()}>Retry quote</button>
       </div>}
-      <FormActionPanel>
-        {nativeConversion ? <SubmitNativeConversion direction={nativeConversion} /> : <SubmitSwap />}
-      </FormActionPanel>
       {trade && inputCurrency && outputCurrency && !isLoadingTrade && !quoteError && !noLiquidity && (
         <SwapQuoteSummary key={`${inputCurrency.address}:${outputCurrency.address}`} trade={trade} inputCurrency={inputCurrency} outputCurrency={outputCurrency} />
       )}
+      <FormActionPanel>
+        {nativeConversion ? <SubmitNativeConversion direction={nativeConversion} /> : <SubmitSwap />}
+      </FormActionPanel>
     </div>
   );
 }

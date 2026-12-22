@@ -15,11 +15,10 @@ import type { JsonContainer } from "./json-inspector";
 export function useQuoteInspectionData() {
   const { address: account } = useConnection();
   const chainId = useDataChainId();
-  const { slippage, slippageMode } = useSettings();
+  const { slippage } = useSettings();
   const { partner } = useSpotPartner();
   const apiUrl = useSpotApiUrl();
-  const { inputCurrency, isLoadingTrade, outputCurrency, amountSide, parsedQuoteAmount, trade,
-    quoteSlippage, isLoadingSlippage, slippageTokenAddress, slippageAmountUsd } = useDerivedSwap();
+  const { inputCurrency, isLoadingTrade, outputCurrency, amountSide, parsedQuoteAmount, trade } = useDerivedSwap();
   const liveQuote = trade?.originalQuote;
   const inputIsNative = isNativeAddress(inputCurrency?.address);
   const requestData = useMemo<JsonContainer>(() => ({
@@ -28,15 +27,6 @@ export function useQuoteInspectionData() {
     apiUrl,
     quoteApiUrl: DEFAULT_SPOT_API_URL,
     inputIsNative,
-    slippagePolicy: {
-      mode: slippageMode,
-      baseline: slippage,
-      tokenAddress: slippageTokenAddress,
-      tokenDecimals: (amountSide === "output" ? outputCurrency?.decimals : inputCurrency?.decimals) ?? 18,
-      rawAmount: parsedQuoteAmount,
-      ...(slippageAmountUsd !== undefined ? { amountUsd: slippageAmountUsd } : {}),
-      ...(quoteSlippage !== undefined ? { slippagePercent: liveQuote?.request.slippage ?? quoteSlippage } : {}),
-    },
     quoteArgs: liveQuote ? {
       inToken: liveQuote.request.inToken,
       outToken: liveQuote.request.outToken,
@@ -51,12 +41,12 @@ export function useQuoteInspectionData() {
       ...(amountSide === "output"
         ? { outAmount: parsedQuoteAmount || "0" }
         : { inAmount: parsedQuoteAmount || "0", dexMinAmountOut: "-1" }),
-      slippage: quoteSlippage ?? slippage,
+      slippage,
       user: account ?? QUOTE_PREVIEW_ACCOUNT,
     },
-  }), [account, chainId, inputCurrency?.address, inputCurrency?.decimals, inputIsNative, liveQuote, outputCurrency?.address,
-    outputCurrency?.decimals, amountSide, parsedQuoteAmount, partner, apiUrl, slippage, slippageMode, quoteSlippage, slippageTokenAddress, slippageAmountUsd]);
-  const responseNotice = liveQuote ? undefined : isLoadingSlippage ? "Resolving automatic slippage before requesting a quote…"
+  }), [account, chainId, inputCurrency?.address, inputIsNative, liveQuote, outputCurrency?.address,
+    amountSide, parsedQuoteAmount, partner, apiUrl, slippage]);
+  const responseNotice = liveQuote ? undefined
     : isLoadingTrade ? "Loading quote response…"
     : parsedQuoteAmount && parsedQuoteAmount !== "0" ? "Quote response is not available yet." : "Enter an amount to see quote response.";
   return { requestData, liveQuote, responseNotice, isLoadingQuote: isLoadingTrade && !liveQuote };

@@ -298,6 +298,7 @@ const CurrencyItem = memo(function CurrencyItem({
       >
         <div className="flex items-center gap-3 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
           <CurrencyLogo
+            logoSize="standard"
             currency={currency}
             name={displayName}
             symbol={displaySymbol}

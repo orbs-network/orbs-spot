@@ -17,6 +17,7 @@ type NumericInputProps = {
   readOnly?: boolean;
   decimalScale?: number;
   displayDecimals?: number;
+  compactOnBlur?: boolean;
   onBlur?: () => void;
   onFocus?: () => void;
   placeholder?: string;
@@ -42,6 +43,7 @@ export function NumericInput({
   readOnly = false,
   decimalScale = 18,
   displayDecimals = 4,
+  compactOnBlur = true,
   onBlur,
   onFocus,
   placeholder,
@@ -59,7 +61,7 @@ export function NumericInput({
   const errorId = useId();
   const [focused, setFocused] = useState(false);
   const rawValue = value || minAmount || "";
-  const showDisplayValue = !focused || disabled || readOnly;
+  const showDisplayValue = (compactOnBlur && !focused) || disabled || readOnly;
   const inputValue = showDisplayValue
     ? formatAmount(rawValue, displayDecimals, decimalScale) : rawValue;
 

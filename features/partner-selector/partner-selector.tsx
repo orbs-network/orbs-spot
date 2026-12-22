@@ -98,6 +98,6 @@ function PartnerSelectorContent() {
 }
 
 export function PartnerSelector() {
-  const { isDebugMode } = useSpotPartner();
-  return isDebugMode ? <PartnerSelectorContent /> : null;
+  const { canSelectPartner } = useSpotPartner();
+  return canSelectPartner ? <PartnerSelectorContent /> : null;
 }

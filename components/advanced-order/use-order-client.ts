@@ -6,7 +6,6 @@ import {
   type Token,
 } from "@orbs-network/spot-ui";
 import {
-  useQuery,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -30,7 +29,7 @@ import {
 import { CANCEL_ORDER_TOAST_ID } from "./constants";
 import { useWalletInteractions } from "./hooks";
 import { useSpotPartner } from "@/lib/hooks/use-spot-partner";
-import { useSpotPartnerChains } from "@/lib/hooks/use-spot-partner-chains";
+import { useSpotSwapClient } from "@/lib/hooks/use-spot-swap-client";
 import { TradeToastDetails } from "@/components/ui/trade-toast-details";
 import type { SpotWalletPort } from "@/lib/spot/execution";
 import { useSubmissionPreview, type SubmissionPreview } from "@/lib/submission-preview";
@@ -41,18 +40,9 @@ import { zeroAddress } from "viem";
 import { getOrderFillEvents } from "@/lib/spot/fill-events";
 import { useRecentOrder } from "@/lib/spot/recent-order";
 import { notifyOrderFilled } from "@/lib/spot/fill-notifications";
-import { useDeveloperMode } from "@/lib/hooks/use-developer-mode";
 
 export function useClient(requestedChainId?: number, enabled = true) {
-  const connectedChainId = useDataChainId();
-  const chainId = requestedChainId ?? connectedChainId;
-  const { partner, chains } = useSpotPartnerChains(enabled);
-  const apiUrl = useSpotApiUrl();
-  const { isDeveloperPlayground } = useDeveloperMode();
-  return useQuery({
-    ...spotClientQueryOptions(partner, chainId, isDeveloperPlayground, apiUrl),
-    enabled: enabled && chains.some((chain) => chain.id === chainId),
-  });
+  return useSpotSwapClient(enabled, requestedChainId);
 }
 
 const EMPTY_ORDERS: HistoryOrder[] = [];

@@ -62,6 +62,14 @@ function assertSwapQuoteIdentity(quote: BestTradeQuote, intent: SwapIntent): voi
 
 export type SwapExecutionStep = "WRAP" | "APPROVE" | "SWAP";
 
+export function planSwapSteps(needsWrap: boolean, approved: boolean): SwapExecutionStep[] {
+  const steps: SwapExecutionStep[] = [];
+  if (needsWrap) steps.push("WRAP");
+  if (!approved) steps.push("APPROVE");
+  steps.push("SWAP");
+  return steps;
+}
+
 export interface SwapExecution {
   intent: SwapIntent;
   quote: BestTradeQuote;
@@ -76,7 +84,7 @@ export interface SwapExecution {
   assertWallet(): Promise<void>;
   hasAllowance(): Promise<boolean>;
   getWrappedBalance?(): Promise<string>;
-  hasInputBalance?(amount: string): Promise<boolean>;
+  hasInputBalance(amount: string): Promise<boolean>;
   validateQuote?(quote: BestTradeQuote): void;
   wrap(amount: string): Promise<unknown>;
   approve(): Promise<unknown>;
@@ -167,14 +175,13 @@ export function createSwapExecutor({
         if (BigInt(wrappedBalance) >= amount) wrapAmount = BigInt(0);
       }
       checkActive();
-      if (input.hasInputBalance && !await input.hasInputBalance((intent.native ? wrapAmount : amount).toString())) {
+      // Check the original spend before asking for any on-chain transaction.
+      // A resumed wrap already verified the wrapped balance above.
+      const required = intent.native ? wrapAmount : amount;
+      if (required > BigInt(0) && !await input.hasInputBalance(required.toString())) {
         throw new Error("Insufficient input balance for this swap");
       }
-      checkActive();
-      const steps: SwapExecutionStep[] = [];
-      if (wrapAmount > BigInt(0)) steps.push("WRAP");
-      if (!approved) steps.push("APPROVE");
-      steps.push("SWAP");
+      const steps = planSwapSteps(wrapAmount > BigInt(0), approved);
       checkActive();
       input.onPlan(steps);
       let index = 0;
@@ -206,7 +213,7 @@ export function createSwapExecutor({
       const assertSpendBalance = () => confirmWalletRead(
         async () => intent.native
           ? !input.getWrappedBalance || BigInt(await input.getWrappedBalance()) >= amount
-          : !input.hasInputBalance || await input.hasInputBalance(amount.toString()),
+          : await input.hasInputBalance(amount.toString()),
         { message: "Insufficient input balance for this swap", attempts: wrapAmount > BigInt(0) ? 12 : 1, delayMillis: allowanceRetryDelayMillis, signal },
       );
       await assertSpendBalance();
@@ -228,7 +235,7 @@ export function createSwapExecutor({
       assertSignedSwapDeadline(prepared.order);
       checkActive();
       const send = () => {
-        // Persist recovery first; only then release the review and POST.
+        // Persist recovery first; only then POST.
         input.onSubmitting?.();
         checkActive();
         assertSignedSwapDeadline(prepared.order);

@@ -7,6 +7,10 @@ export function isNativeAddress(address?: string): boolean {
     value === "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 }
 
+export function approvalTokenSymbol(address: string | undefined, symbol: string, wrappedSymbol?: string) {
+  return isNativeAddress(address) ? wrappedSymbol ?? "wrapped token" : symbol;
+}
+
 /** Convert token base units for display without losing decimal precision. */
 export function toAmountUI(value?: string, decimals?: number): string {
   if (!value || decimals === undefined || !Number.isInteger(decimals) || decimals < 0 || decimals > 255) return "";

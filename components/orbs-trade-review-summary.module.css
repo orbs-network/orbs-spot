@@ -28,3 +28,42 @@
   width: 36px;
   height: 36px;
 }
+
+:global(html[data-layout="reference"]) .reviewSummary:global([data-orbs-trade-summary]) {
+  padding: 2px 0 4px;
+}
+:global(html[data-layout="reference"]) .reviewSummary :global([data-review-asset]) {
+  gap: 12px;
+}
+:global(html[data-layout="reference"]) .reviewSummary :global([data-review-asset-icon]) {
+  order: -1;
+  width: 36px;
+  height: 36px;
+}
+:global(html[data-layout="reference"]) .reviewSummary :global([data-review-asset-values]) {
+  flex: 1;
+}
+:global(html[data-layout="reference"]) .reviewSummary :global([data-review-asset-label]) {
+  margin-bottom: 2px;
+}
+:global(html[data-layout="reference"]) .reviewSummary :global([data-review-asset-amount]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+:global(html[data-layout="reference"]) .reviewSummary :global([data-review-asset-amount]) p {
+  font-size: clamp(18px, 5vw, 20px);
+  line-height: 1.2;
+}
+:global(html[data-layout="reference"]) .reviewSummary :global([data-review-asset-amount]) > span {
+  margin-top: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+:global(html[data-layout="reference"]) .reviewSummary :global([data-review-direction]) {
+  justify-content: center;
+  width: 36px;
+  margin: 3px 0;
+}

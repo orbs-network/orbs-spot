@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { erc20Abi, maxUint256, zeroAddress } from "viem";
 import { refreshBalancesAfterFill, refreshTokenBalances } from "@/lib/balance-client";
 import { useSignTypedDataPayload } from "./use-sign-typed-data";
+import { TransactionRevertedError } from "./use-get-transaction-receipt";
 import { useApproveToken } from "./use-token-approval";
 import { useGetTokenAllowance } from "./use-token-allowance";
 import { useWrapNativeToken } from "./use-wrap";
@@ -52,7 +53,8 @@ type SwapAttempt = {
   reuseConfirmedApproval?: boolean;
   toasts: ReturnType<typeof createSwapToasts>;
   progress: Partial<ReturnType<typeof useBestTradeSwapStore.getState>>;
-  onSubmissionStarted?: () => void;
+  onSigned: () => void;
+  submitting?: boolean;
 };
 
 function publishAttempt(attempt: SwapAttempt, progress: SwapAttempt["progress"]) {
@@ -73,8 +75,6 @@ function completeSwap(attempt: SwapAttempt, order: Order) {
 export const useSwapBestTrade = () => {
   const reviewToast = useRef<ReturnType<typeof createSubmissionToast> | undefined>(undefined);
   const status = useBestTradeSwapStore(state => state.status);
-  const currentStep = useBestTradeSwapStore(state => state.currentStep);
-  const isPreparing = status === SwapStatus.LOADING && currentStep === undefined;
   const updateStore = useBestTradeSwapStore(state => state.updateStore);
   const resetStore = useBestTradeSwapStore(state => state.resetStore);
   const totalSteps = useBestTradeSwapStore(state => state.totalSteps);
@@ -127,6 +127,9 @@ export const useSwapBestTrade = () => {
       signal.throwIfAborted();
       assertMinimumQuoteValue(quote, MIN_SWAP_VALUE_USD, inputCurrency.decimals, inputPrice);
       const readTokenBalance = () => publicClient.readContract({ address: inputToken as `0x${string}`, abi: erc20Abi, functionName: "balanceOf", args: [account] });
+      const completed: SwapStep[] = [];
+      if (attempt.reuseConfirmedWrap) completed.push(SwapStep.WRAP);
+      if (attempt.reuseConfirmedApproval) completed.push(SwapStep.APPROVE);
       const onWalletSubmitted = () => updateStore({ isAwaitingWallet: false });
       return executor.execute({
         client, signal, releaseWalletLock: attempt.releaseWalletLock,
@@ -148,9 +151,10 @@ export const useSwapBestTrade = () => {
         },
         hasAllowance: async () => BigInt(await getAllowance({ ownerAddress: account, tokenAddress: inputToken, spenderAddress: client.spenderAddress })) >= BigInt(amount),
         getWrappedBalance: async () => (await readTokenBalance()).toString(),
-        hasInputBalance: async (wrapAmountRaw: string) => native
-          ? (await publicClient.getBalance({ address: account })) >= BigInt(wrapAmountRaw)
-          : (await readTokenBalance()) >= BigInt(amount),
+        hasInputBalance: async amountRaw => {
+          const balance = native ? await publicClient.getBalance({ address: account }) : await readTokenBalance();
+          return balance >= BigInt(amountRaw);
+        },
         wrap: async amount => wrapNative({ amount, onSubmitted: wrapTxHash => {
           updateStore({ isAwaitingWallet: false, wrapTxHash });
           toasts.onWrapConfirming(wrapTxHash);
@@ -170,29 +174,35 @@ export const useSwapBestTrade = () => {
           const signature = await signTypedData({ domain: { ...typedData.domain }, types: typedData.types,
             primaryType: typedData.primaryType, message: { ...typedData.message }, account: signerAddress });
           onWalletSubmitted();
+          toasts.onSwapConfirming();
+          if (swapSubmissions.isCurrent(attempt.id)) attempt.onSigned();
           return signature;
         },
-        onPlan: steps => updateStore({ steps: steps.map(step => SwapStep[step]), totalSteps: steps.length }),
+        onPlan: remaining => {
+          const steps = [...completed, ...remaining.map(step => SwapStep[step])];
+          updateStore({ steps, totalSteps: steps.length, currentStepIndex: completed.length });
+        },
         onStep: (step, currentStepIndex) => {
           trackFunnel({ name: "wallet_step_requested", module: "SWAP", step: step === "WRAP" ? "wrap" : step === "APPROVE" ? "approve" : "sign" });
-          updateStore({ currentStep: SwapStep[step], currentStepIndex, isAwaitingWallet: true });
+          updateStore({ currentStep: SwapStep[step], currentStepIndex: completed.length + currentStepIndex, isAwaitingWallet: true });
           if (step === "WRAP") toasts.onWrapRequest();
           else if (step === "APPROVE") toasts.onApproveRequest();
         },
         onWrapped: () => {
-          updateStore({ confirmedWrappedInputAddress: inputToken });
+          updateStore({ confirmedWrappedInputAddress: inputToken, currentStep: undefined,
+            currentStepIndex: (attempt.progress.currentStepIndex ?? 0) + 1 });
           void refreshTokenBalances(queryClient, chainId, account, [zeroAddress, inputToken]).catch(() => undefined);
           toasts.onWrapSuccess();
         },
         onApproved: () => {
+          updateStore({ confirmedApproval: true, currentStep: undefined,
+            currentStepIndex: (attempt.progress.currentStepIndex ?? 0) + 1 });
           void refreshTokenBalances(queryClient, chainId, account, [zeroAddress]).catch(() => undefined);
           toasts.onApproveSuccess();
         },
         onSubmitting: () => {
           useSwapStore.getState().resumeQuotesFor(attempt.id);
-          toasts.onSwapConfirming();
-          // Close synchronously before POST so even an immediate result reaches the toast.
-          if (swapSubmissions.isCurrent(attempt.id)) attempt.onSubmissionStarted?.();
+          attempt.submitting = true;
         },
         onSubmitted: (order: Order) => {
           trackFunnel({ name: "submission_succeeded", module: "SWAP" });
@@ -225,8 +235,6 @@ export const useSwapBestTrade = () => {
             review: quotedReview && { ...quotedReview, outputAmount: toAmountUI(error.quote.outAmount, attempt.outputCurrency.decimals) },
             quoteReapproval: {
               previousMinimum: error.previousMinimum, currentMinimum: error.quote.minAmountOut,
-              confirmedWrap: attempt.reuseConfirmedWrap || !!confirmedWrappedInputAddress,
-              confirmedApproval: attempt.reuseConfirmedApproval || !!attempt.progress.approvalTxHash,
             },
           });
           toasts.onQuoteChanged(true);
@@ -253,21 +261,24 @@ export const useSwapBestTrade = () => {
       const message = accepted && !(error instanceof OrderSettlementError)
         ? "Swap status is uncertain. Check order history before retrying; the order may still fill."
         : error.message;
-      if (isUserRejectedError(error) && !accepted && !(error instanceof SwapSubmissionUncertainError) && !confirmedWrappedInputAddress) {
-        toasts.onTransactionRejected();
-        updateStore({ status: undefined });
-      } else {
-        const recoverWrapped = confirmedWrappedInputAddress && !accepted && !(error instanceof SwapSubmissionUncertainError);
-        const wrappedSymbol = getWrappedNativeCurrency(attempt.chainId)?.symbol ?? "the wrapped token";
-        const failureMessage = recoverWrapped
-          ? `${message} Your input was wrapped to ${wrappedSymbol}. Select ${wrappedSymbol} for your next swap.`
-          : message;
-        updateStore({ status: SwapStatus.FAILED, order: settledOrder,
-          confirmedWrappedInputAddress: recoverWrapped ? confirmedWrappedInputAddress : undefined,
-          error: { message: failureMessage,
-            submissionUncertain: (error instanceof OrderSettlementError && (error.reason === "unconfirmed" || error.reason === "aborted")) || Boolean(accepted && !(error instanceof OrderSettlementError)) } });
-        toasts.onSwapFailed(error instanceof OrderSettlementError ? error : new Error(failureMessage), settledOrder);
+      const { steps, wrapTxHash, approvalTxHash, confirmedApproval } = attempt.progress;
+      const pendingReceipt = !(error instanceof TransactionRevertedError) &&
+        ((wrapTxHash && !confirmedWrappedInputAddress) || (approvalTxHash && !confirmedApproval));
+      const retryStep = !attempt.submitting && !accepted && !unconfirmed && !pendingReceipt
+        ? steps?.find(step => step === SwapStep.WRAP ? !confirmedWrappedInputAddress
+          : step === SwapStep.APPROVE ? !confirmedApproval : true)
+        : undefined;
+      if (attempt.progress.isAwaitingWallet && !pendingReceipt && !attempt.submitting &&
+          !accepted && !unconfirmed && isUserRejectedError(error)) {
+        // Keep the reviewed quote and confirmed transactions for the next attempt.
+        updateStore({ status: undefined, currentStep: undefined, steps: undefined, totalSteps: undefined,
+          currentStepIndex: undefined, isAwaitingWallet: false, error: undefined });
+        toasts.onTransactionRejected(swapSubmissions.isCurrent(attempt.id) && useBestTradeSwapStore.getState().isReviewOpen);
+        return;
       }
+      updateStore({ status: SwapStatus.FAILED, order: settledOrder,
+        error: { message, submissionUncertain: unconfirmed, retryStep } });
+      toasts.onSwapFailed(error instanceof OrderSettlementError ? error : new Error(message), settledOrder);
     },
     onSettled: (result, _error, attempt) => {
       publishAttempt(attempt, { isAwaitingWallet: false });
@@ -294,7 +305,7 @@ export const useSwapBestTrade = () => {
     },
   });
 
-  const onSwapBestTrade = useCallback((onSubmissionStarted?: () => void) => {
+  const onSwapBestTrade = useCallback((onSigned: () => void) => {
     if (executor.isBusy()) {
       toast.info("Confirm the pending wallet request before starting another submission.");
       return;
@@ -304,8 +315,10 @@ export const useSwapBestTrade = () => {
     const quote = state.reviewedQuote ?? trade;
     if (!inputCurrency || !outputCurrency || !quote || !account || !chainId) return;
     const reapproval = state.quoteReapproval;
+    const retry = state.status === SwapStatus.FAILED && !!state.error?.retryStep;
+    const resume = retry || !!reapproval || !!state.confirmedWrappedInputAddress || !!state.confirmedApproval;
     const prior = state.review;
-    if (reapproval && (!prior || prior.chainId !== chainId || prior.account.toLowerCase() !== account.toLowerCase()
+    if (resume && (!prior || prior.chainId !== chainId || prior.account.toLowerCase() !== account.toLowerCase()
         || prior.inputCurrency.address.toLowerCase() !== inputCurrency.address.toLowerCase()
         || prior.outputCurrency.address.toLowerCase() !== outputCurrency.address.toLowerCase()
         || quote.originalQuote.request.partner !== partner)) {
@@ -343,18 +356,24 @@ export const useSwapBestTrade = () => {
       outputAmount: toAmountUI(quote.outAmount, outputCurrency.decimals), inputAmountUsd, outputAmountUsd, chainId, account };
     toasts.onPreparing();
     trackFunnel({ name: "submit_requested", module: "SWAP" });
-    updateStore({ status: SwapStatus.LOADING, apiUrl, review, currentStep: undefined, steps: undefined,
-      totalSteps: undefined, currentStepIndex: 0, txHash: undefined, orderId: undefined, order: undefined,
-      wrapTxHash: reapproval ? state.wrapTxHash : undefined, confirmedWrappedInputAddress: reapproval ? state.confirmedWrappedInputAddress : undefined,
-      approvalTxHash: reapproval ? state.approvalTxHash : undefined, error: undefined, quoteReapproval: undefined });
+    const progress = {
+      review,
+      wrapTxHash: resume && state.confirmedWrappedInputAddress ? state.wrapTxHash : undefined,
+      confirmedWrappedInputAddress: resume ? state.confirmedWrappedInputAddress : undefined,
+      approvalTxHash: resume && state.confirmedApproval ? state.approvalTxHash : undefined,
+      confirmedApproval: resume && state.confirmedApproval,
+      steps: retry ? state.steps : undefined,
+      currentStepIndex: retry ? state.currentStepIndex : 0,
+    };
+    updateStore({ ...progress, status: SwapStatus.LOADING, apiUrl, reviewedQuote: quote, currentStep: undefined,
+      totalSteps: progress.steps?.length, txHash: undefined, orderId: undefined, order: undefined,
+      error: undefined, quoteReapproval: undefined });
     swapBestTrade({ account, chainId, partner, apiUrl, quote: structuredClone(quote), inputCurrency: { ...inputCurrency },
       outputCurrency: { ...outputCurrency }, inputAmount, amount, signal: abortController.signal,
-      id, toasts, progress: { review, wrapTxHash: reapproval ? state.wrapTxHash : undefined,
-        confirmedWrappedInputAddress: reapproval ? state.confirmedWrappedInputAddress : undefined,
-        approvalTxHash: reapproval ? state.approvalTxHash : undefined },
+      id, toasts, progress, onSigned,
       confirmedUpdate: Boolean(reapproval),
-      reuseConfirmedWrap: reapproval?.confirmedWrap, reuseConfirmedApproval: reapproval?.confirmedApproval,
-      releaseWalletLock, onSubmissionStarted });
+      reuseConfirmedWrap: !!progress.confirmedWrappedInputAddress, reuseConfirmedApproval: progress.confirmedApproval,
+      releaseWalletLock });
   }, [account, chainId, apiUrl, inputCurrency, outputCurrency, partner, quoteUsd.inputTokenUsdPrice, quoteUsd.outputTokenUsdPrice, swapBestTrade, trade, updateStore]);
 
   const reset = useCallback(() => {
@@ -366,6 +385,6 @@ export const useSwapBestTrade = () => {
     resetStore();
   }, [resetStore]);
 
-  return useMemo(() => ({ onSwapBestTrade, status, isPreparing, isWalletBusy, totalSteps, currentStepIndex, txHash, reset }),
-    [currentStepIndex, reset, status, isPreparing, isWalletBusy, onSwapBestTrade, totalSteps, txHash]);
+  return useMemo(() => ({ onSwapBestTrade, status, isWalletBusy, totalSteps, currentStepIndex, txHash, reset }),
+    [currentStepIndex, reset, status, isWalletBusy, onSwapBestTrade, totalSteps, txHash]);
 };

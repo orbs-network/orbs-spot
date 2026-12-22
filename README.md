@@ -46,10 +46,11 @@ pages and RPC requests use the same branding and identity.
 Never put secrets in `NEXT_PUBLIC_` variables, which are
 included in browser bundles.
 
-Leave `NEXT_PARTNER` blank to use `launch`, or set it to your Spot partner identifier.
-For the `launch` partner, set the optional `NEXT_SETUP` to your setup ID to tag submissions
-and filter order history. Other partners ignore `NEXT_SETUP` because the SDK selects
-`launch` whenever it receives a setup ID. Both values are public build-time settings. Confirm that partner is enabled for the chains you intend to support
+Set `NEXT_PLATFORM` to your platform ID to tag quotes and submissions and filter order history.
+A nonblank platform ID automatically selects `launch` and overrides both `NEXT_PARTNER` and the
+debug partner selector. Without a platform ID, `NEXT_PARTNER` defaults to `launch`.
+Both values are public and included in the rendered page. Reload the page after editing them in local development.
+Confirm that the partner is enabled for the chains you intend to support
 before live trading. The developer playground remains available at `/dev` in
 local and deployed builds, including the Demo and SDK examples.
 
@@ -59,6 +60,14 @@ type, but no wallet addresses or token amounts. Submission success means the
 order was accepted; fills are reported separately when observed in the open app.
 The developer playground does not send host funnel events. SDK analytics is a
 separate stream with its own payload and is disabled for playground clients.
+
+## Prefill order duration
+
+Use `/?tab=limit&orderDuration=30m` to start a limit order with a 30-minute expiry.
+TWAP, Stop Loss and Take Profit also support `orderDuration`. Use a positive whole
+number followed by `m`, `h` or `d`, such as `1h`, `24h` or `7d`. Manual edits
+take precedence. Malformed values fall back to the usual defaults. The SDK
+validates the duration against the order schedule. Swap ignores this parameter.
 
 ## Deploy your fork
 
@@ -86,7 +95,7 @@ separate stream with its own payload and is disabled for playground clients.
    Ethereum and Monad browser reads can fail over to a second public endpoint
    after a provider outage or rate limit; other networks have one endpoint.
 3. Set the same build and server environment values on a host that supports
-   Next.js server routes. `NEXT_PARTNER`, `NEXT_PUBLIC_*`, branding, and the
+   Next.js server routes. `NEXT_PARTNER`, `NEXT_PLATFORM`, `NEXT_PUBLIC_*`, branding, and the
    configured RPC network IDs are selected at build time; rebuild after changes.
    `RPC_URLS` and `RPC_URL` remain server-side. Never put keys in public values.
 4. Protect `/api/rpc`, `/api/balances`, and `/api/transaction-receipt` with your
@@ -124,11 +133,8 @@ Configure deployment for your own fork and hosting project.
 The swap form accepts an input amount or a receive target. Output entry calls
 `client.getQuote({ inToken, outToken, outAmount, user, slippage })` for the same pair.
 Review the returned `quote.request.inAmount` as the fixed spend before wallet actions.
-Before quoting, automatic slippage uses `getSwapSlippage` with the typed amount's USD value and a 1.5% minimum for trades below $100.
-Selecting tokens starts cached USD-price queries before an amount is entered; quoting reuses those prices.
-The app owns this cache; each standalone SDK price call makes a fresh cancellable request.
-USD displays and minimum-value checks use those token prices rather than quote USD metadata.
-Pricing waits up to 1.5 seconds and falls back to the baseline when unavailable; custom slippage stays unchanged.
+Both quote directions use the selected slippage percentage, which defaults to 0.75% in Auto mode.
+Token prices are cached separately for USD displays and minimum-value checks.
 Review displays the percentage captured in the quote.
 Preparation signs that percentage in basis points and preserves the quote's minimum unchanged.
 

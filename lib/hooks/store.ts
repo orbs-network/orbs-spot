@@ -1,4 +1,4 @@
-import { validPercent } from "../percent-settings";
+import { validPercent, validSwapSlippage } from "../percent-settings";
 import type { Order } from "@orbs-network/spot-ui";
 import type { OrderInput } from "@/lib/spot/form";
 import { ExecutionPhase, type ExecutionSnapshot } from "@/lib/spot/execution";
@@ -48,27 +48,29 @@ export const useUserStore = create<UserStore>()(
               .concat(currency),
           },
         })),
-      setSlippage: (slippage: number, mode = "custom") =>
-        set((state) => validPercent(slippage) ? { slippage, slippageMode: mode } : state),
+      setSlippage: (slippage, mode = "custom") =>
+        set((state) => validSwapSlippage(slippage) ? { slippage, slippageMode: mode } : state),
       setPriceProtection: (priceProtection: number, mode = "custom") =>
         set((state) => validPercent(priceProtection) ? { priceProtection, priceProtectionMode: mode } : state),
     }),
     {
       name: "swap-store",
       storage: createJSONStorage(() => localStorage),
-      version: 1,
+      version: 3,
       migrate: (persistedState, version) => {
-        if (version >= 1) {
+        if (version >= 3) {
           return persistedState as UserStore;
         }
 
         const state = persistedState as Partial<UserStore>;
+        // Older builds sometimes saved custom values without updating the mode.
+        const wasAuto = !validSwapSlippage(state.slippage) ||
+          (state.slippageMode !== "custom" && (version >= 2 || state.slippage === 0.5));
 
         return {
           ...state,
-          slippageMode:
-            state.slippageMode ??
-            getPersistedPercentMode(state.slippage, DEFAULT_SLIPPAGE),
+          slippage: wasAuto ? DEFAULT_SLIPPAGE : state.slippage,
+          slippageMode: wasAuto ? "auto" : "custom",
           priceProtectionMode:
             state.priceProtectionMode ??
             getPersistedPercentMode(
@@ -158,8 +160,8 @@ export const useOrderSubmitFlowStore = create<OrderSubmitFlowStore>((set) => ({
 type BestTradeSwapStore = {
   apiUrl?: string;
   reviewedQuote?: BestTradeQuote;
-  quoteReapproval?: { previousMinimum: string; currentMinimum: string; confirmedWrap: boolean; confirmedApproval: boolean };
-  error?: { message: string; submissionUncertain?: boolean };
+  quoteReapproval?: { previousMinimum: string; currentMinimum: string };
+  error?: { message: string; submissionUncertain?: boolean; retryStep?: SwapStep };
   isReviewOpen: boolean;
   setReviewOpen: (open: boolean) => void;
   isAwaitingWallet?: boolean;
@@ -173,6 +175,7 @@ type BestTradeSwapStore = {
   orderId?: string;
   order?: Order;
   wrapTxHash?: string;
+  confirmedApproval?: boolean;
   confirmedWrappedInputAddress?: string;
   approvalTxHash?: string;
   updateStore: (data: Partial<BestTradeSwapStore>) => void;
@@ -196,6 +199,7 @@ export const useBestTradeSwapStore = create<BestTradeSwapStore>((set) => ({
       orderId: undefined,
       order: undefined,
       wrapTxHash: undefined,
+      confirmedApproval: undefined,
       confirmedWrappedInputAddress: undefined,
       approvalTxHash: undefined,
       isAwaitingWallet: false,

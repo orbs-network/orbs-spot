@@ -9,7 +9,8 @@ import { useSpotSwapClient } from "./use-spot-swap-client";
 export function usePartnerRegistrationToast(quoteError: Error | null) {
   const { partner } = useSpotPartner();
   const isCustomPartner = partner.toLowerCase() !== Partners.External;
-  const { data: client, error: configError } = useSpotSwapClient(isCustomPartner);
+  // Observe the quote client without starting a configuration request for the toast.
+  const { data: client, error: configError } = useSpotSwapClient(false);
   // The config endpoint can return the External template for an unregistered ID.
   const usesExternalFallback = isCustomPartner && client?.rePermitData.partner?.toLowerCase() === Partners.External;
   const unknownPartner = usesExternalFallback || [configError, quoteError].some(error =>

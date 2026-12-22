@@ -67,7 +67,6 @@ export function showSwapSuccessToast({ id, ...details }: SwapSuccessToastOptions
       title: styles.title,
       description: styles.description,
       icon: styles.icon,
-      closeButton: styles.closeButton,
     },
   });
 }

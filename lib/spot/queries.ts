@@ -1,4 +1,4 @@
-import { getSpotSetup } from "../partners/spot";
+import { getSpotPlatform } from "../partners/spot";
 import { createClient, getOrders } from "@orbs-network/spot-ui";
 import { queryOptions, replaceEqualDeep, type QueryClient } from "@tanstack/react-query";
 import { getOrderTokens, orderTokensQueryOptions, withOrderTokens, type HistoryOrder } from "./order-tokens";
@@ -11,17 +11,17 @@ export type OrderQueryScope = { partner: Partner; chainId: number; account: stri
 
 export const spotKeys = {
   cancellation: (partner: Partner, chainId?: number, account?: string, historyKey?: string, apiUrl = DEFAULT_SPOT_API_URL) =>
-    ["spot-cancellation", partner, chainId, account?.toLowerCase(), historyKey, apiUrl, getSpotSetup(partner)] as const,
-  client: (partner: Partner, chainId: number, apiUrl = DEFAULT_SPOT_API_URL, disableAnalytics = false) => ["spot-client", partner, chainId, apiUrl, disableAnalytics, getSpotSetup(partner)] as const,
+    ["spot-cancellation", partner, chainId, account?.toLowerCase(), historyKey, apiUrl, getSpotPlatform(partner)] as const,
+  client: (partner: Partner, chainId: number, apiUrl = DEFAULT_SPOT_API_URL, disableAnalytics = false) => ["spot-client", partner, chainId, apiUrl, disableAnalytics, getSpotPlatform(partner)] as const,
   orders: (partner: Partner, chainId: number | "all", account?: string, apiUrl = DEFAULT_SPOT_API_URL) =>
-    ["spot-orders", partner, chainId, account?.toLowerCase(), apiUrl, getSpotSetup(partner)] as const,
+    ["spot-orders", partner, chainId, account?.toLowerCase(), apiUrl, getSpotPlatform(partner)] as const,
 };
 
 /** Execution clients are shared only when their service and analytics policy match. */
 export function spotClientQueryOptions(partner: Partner, chainId: number, disableAnalytics = false, apiUrl = DEFAULT_SPOT_API_URL) {
   return queryOptions({
     queryKey: spotKeys.client(partner, chainId, apiUrl, disableAnalytics),
-    queryFn: () => createClient(partner, chainId, { disableAnalytics, apiUrl, setup: getSpotSetup(partner) }),
+    queryFn: () => createClient(partner, chainId, { disableAnalytics, apiUrl, platform: getSpotPlatform(partner) }),
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
@@ -39,7 +39,7 @@ export function spotOrdersQueryOptions(partner: Partner, account: string | undef
       const orders = (await getOrders({
         swapper: account,
         exchange: partner,
-        setupId: getSpotSetup(partner),
+        platformId: getSpotPlatform(partner),
         getv1orders: false,
         apiUrl,
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),

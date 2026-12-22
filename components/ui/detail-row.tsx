@@ -23,7 +23,7 @@ export function DetailRow({
   hidden?: boolean;
   label: ReactNode;
   labelClassName?: string;
-  tooltip?: string;
+  tooltip?: ReactNode;
   tone?: "foreground" | "muted";
   truncateLabel?: boolean;
   truncateValue?: boolean;

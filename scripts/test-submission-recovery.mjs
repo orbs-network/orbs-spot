@@ -134,6 +134,7 @@ test("Spot UI 2.2.14 history preserves the exact original messages for swaps and
   let rows = [];
   t.mock.method(globalThis, "fetch", async url => {
     const request = new URL(url);
+    if (new URL(url).pathname === "/orbs-network/spot/master/config.json") return Response.json({ "*": { feeBps: 25 } });
     if (request.pathname === "/config") return Response.json({
       domain: { chainId: 56, verifyingContract: addr }, primaryType: "Order", types: {}, order: base,
     });

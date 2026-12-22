@@ -2,13 +2,14 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Providers } from "@/lib/providers";
 import { BrandPreview } from "@/components/brand-preview";
+import { SpotApprovalToast } from "@/components/spot-approval-toast";
 import { Navigation } from "@/components/navigation";
 import "@rainbow-me/rainbowkit/styles.css";
 import { Toaster } from "@/components/ui/sonner";
 import { getDefaultTheme, getPartnerThemeCss, getThemeStyles } from "@/lib/partners/themes";
 import type { PartnerBrand } from "@/lib/partners/types";
 import { getAppConfig } from "@/lib/partners/config";
-import { isSpotPartnerIdentifier } from "@/lib/partners/spot";
+import { getConfiguredSpotPlatform, isSpotPartnerIdentifier } from "@/lib/partners/spot";
 import { SPOT_CHAINS } from "@/lib/consts";
 
 function getIconType(url: string) {
@@ -76,16 +77,21 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const partner = getAppConfig();
+  const spotPlatform = getConfiguredSpotPlatform();
+  const spotPartner = process.env.NEXT_PARTNER?.trim();
   const rpcChainIds = process.env.NEXT_PUBLIC_RPC_CHAIN_IDS;
   const missingSetup = [
     ...(rpcChainIds && !SPOT_CHAINS.some(chain => rpcChainIds.split(",").includes(String(chain.id)))
       ? ["a supported trading network in RPC_URLS"] : []),
-    ...(process.env.NEXT_PARTNER && !isSpotPartnerIdentifier(process.env.NEXT_PARTNER)
+    ...(!spotPlatform && spotPartner && !isSpotPartnerIdentifier(spotPartner)
       ? ["a valid NEXT_PARTNER"] : []),
   ];
 
   return (
-    <html lang="en" data-partner={partner.id} data-layout="reference" data-custom-theme={process.env.APP_PRIMARY_COLOR || process.env.APP_THEME_LIGHT || process.env.APP_THEME_DARK ? "true" : undefined} className={partner.defaultTheme ?? getDefaultTheme(partner.styles)} suppressHydrationWarning>
+    <html lang="en" data-partner={partner.id} data-layout="reference"
+      data-spot-partner={spotPartner}
+      data-spot-platform={spotPlatform}
+      data-custom-theme={process.env.APP_PRIMARY_COLOR || process.env.APP_THEME_LIGHT || process.env.APP_THEME_DARK ? "true" : undefined} className={partner.defaultTheme ?? getDefaultTheme(partner.styles)} suppressHydrationWarning>
       <head>
         {partner.styles.fontFamily.includes("Orbs Montserrat") && <link rel="preload" href="/fonts/orbs-montserrat-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />}
         <style dangerouslySetInnerHTML={{ __html: getPartnerThemeCss(partner.styles) }} />
@@ -106,6 +112,7 @@ export default function RootLayout({
           partnerStyles={partner.styles}
         >
           <Toaster />
+          <SpotApprovalToast />
           <div className="app-shell flex min-h-screen flex-col font-sans text-foreground">
             <a
               href="#main-content"
