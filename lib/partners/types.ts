@@ -64,6 +64,7 @@ export type PartnerStyles = {
 };
 
 export type PartnerBrand = {
+  builderName?: string;
   name: string;
   navWordmark?: string;
   tradingLabel?: string;

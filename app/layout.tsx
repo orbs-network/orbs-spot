@@ -127,6 +127,11 @@ export default function RootLayout({
             >
               {children}
             </main>
+            {partner.brand.builderName && (
+              <footer className="border-t border-border px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-center text-sm text-foreground whitespace-pre-wrap wrap-anywhere">
+                Operated by: {partner.brand.builderName}
+              </footer>
+            )}
           </div>
         </Providers>}
       </body>

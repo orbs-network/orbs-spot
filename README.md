@@ -122,7 +122,9 @@ on your fork, you can start with a prompt such as:
 
 For partner builds set `NEXT_PUBLIC_DEVELOPER_TOOLS=false` locally and in the host build environment. This disables the developer routes and partner/backend query overrides. The reference build retains its existing behavior when the setting is absent.
 
-Run `SPOT_BRAND_PREVIEW=true yarn dev` to review the configured brand mark, palette and swap panels locally. This view mounts no wallet or trading providers. Restart normally for live interface checks. Production always uses the regular setup checks.
+For Portal launches, set `APP_BUILDER_NAME` to the confirmed public builder name in both build and runtime environments. Leave it empty for an unbranded reference build. Run `SPOT_BRAND_PREVIEW=false yarn dev` and verify the regular trading page, including the exact “Operated by: ” footer, on desktop and mobile before uploading. Keep the wallet disconnected.
+
+For diagnostics only, run `SPOT_BRAND_PREVIEW=true yarn dev` to review the configured brand mark, palette and swap panels locally. This view mounts no wallet or trading providers. Restart normally for live interface checks. Production always uses the regular setup checks.
 
 Supply your actual Spot partner identifier and partner-owned WalletConnect configuration
 when available. RPC configuration is optional. Never paste private keys or seed phrases into

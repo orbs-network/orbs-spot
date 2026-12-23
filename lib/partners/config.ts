@@ -54,6 +54,7 @@ export function getAppConfig(): PartnerConfig {
     brand: {
       ...orbsPartner.brand,
       name: brandName,
+      builderName: process.env.APP_BUILDER_NAME?.trim() || undefined,
       tradingLabel: process.env.APP_TRADING_LABEL || (isCustomBrand ? "Trade" : "dSPOT"),
       navWordmark: process.env.APP_WORDMARK || (isCustomBrand ? "" : orbsPartner.brand.navWordmark),
       logoSrc: process.env.APP_LOGO_URL || (isCustomBrand ? undefined : orbsPartner.brand.logoSrc),
