@@ -5,7 +5,7 @@ import { CheckIcon, ExternalLinkIcon } from "lucide-react";
 import { toast } from "sonner";
 import { CurrencyLogo } from "./currency-logo";
 import type { ToastAsset, ToastTransaction } from "./trade-toast-details";
-import { formatDisplayAmount } from "@/lib/token-display";
+import { formatReceiptAmount } from "@/lib/token-display";
 import { getExplorerUrl } from "@/lib/utils";
 import styles from "./swap-success-toast.module.css";
 
@@ -24,7 +24,7 @@ function AssetRow({ asset, label }: { asset: ToastAsset; label: string }) {
       className="size-6 shrink-0" fallbackClassName="text-[9px]" />
     <span className={styles.label}>{label}</span>
     <span className={styles.amount} translate="no">
-      <span data-raw-amount={asset.amount}>{formatDisplayAmount(asset.amount) || "—"}</span>{" "}
+      <span data-raw-amount={asset.amount} title={asset.amount}>{formatReceiptAmount(asset.amount) || "—"}</span>{" "}
       <span className={styles.symbol}>{asset.token.symbol ?? "Token"}</span>
     </span>
   </div>;

@@ -21,6 +21,17 @@ export function formatDisplayAmount(value?: string | number, {
   return threshold ? `<${prefix}${threshold}${suffix}` : `${prefix}${BN(formatted).toFormat()}${suffix}`;
 }
 
+/** Keep receipts compact and flag any difference from the settled amount. */
+export function formatReceiptAmount(value?: string) {
+  const amount = BN(value ?? "");
+  if (!amount.isFinite()) return "";
+  const rounded = (amount.e ?? 0) < -2
+    ? amount.precision(3, BN.ROUND_HALF_UP)
+    : amount.decimalPlaces(4, BN.ROUND_HALF_UP);
+  const display = (rounded.e ?? 0) < -6 ? rounded.toExponential() : rounded.toFormat();
+  return rounded.eq(amount) ? display : `≈${display}`;
+}
+
 /** Balance labels use a lower bound while their spendable amounts stay exact. */
 export function formatBalanceAmount(value?: string | number) {
   return formatDisplayAmount(value, { minimum: SMALL_AMOUNT_THRESHOLD });

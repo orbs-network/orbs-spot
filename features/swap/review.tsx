@@ -25,7 +25,7 @@ import { OrbsTradeReviewSummary } from "@/components/orbs-trade-review-summary";
 import { SpotSwapDeveloperTrigger } from "@developer-tools";
 import { SwapReviewSnapshotContext, useReviewQuote, useSwapReviewState, type SwapReviewSnapshot } from "./use-review-quote";
 import { Button } from "@/components/ui/button";
-import { tokenDisplayDecimals, formatDisplayAmount } from "@/lib/token-display";
+import { tokenDisplayDecimals, formatDisplayAmount, formatReceiptAmount } from "@/lib/token-display";
 import { getExchangeRates } from "@/lib/exchange-rates";
 import { TokenExchangeRate } from "@/components/exchange-rate";
 import { SubmissionSteps, SubmissionOutcome, SubmissionSuccess, type SubmissionStep } from "@/components/submission-status";
@@ -131,8 +131,8 @@ function SwapSuccess({ onClose }: { onClose: () => void }) {
   // Use the submitted trade snapshot so later quote refreshes cannot change the pair.
   return <div data-swap-execution="success"><SubmissionSuccess
     summary={review ? {
-      input: `${formatDisplayAmount(review.inputAmount)} ${review.inputCurrency.symbol}`,
-      output: `${formatDisplayAmount(review.outputAmount)} ${review.outputCurrency.symbol}`,
+      input: <span title={review.inputAmount}>{formatReceiptAmount(review.inputAmount)} {review.inputCurrency.symbol}</span>,
+      output: <span title={review.outputAmount}>{formatReceiptAmount(review.outputAmount)} {review.outputCurrency.symbol}</span>,
     } : undefined}
     message="Your swap has been completed successfully."
     onClose={onClose}

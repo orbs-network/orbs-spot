@@ -8,6 +8,19 @@ import { formatSpotSwapSdkFlow, formatSpotSwapSdkStep } from "../features/develo
 import ts from "typescript";
 import { validPercent, validSwapSlippage } from "../lib/percent-settings.ts";
 import { approvalTokenSymbol } from "../lib/spot/token-utils.ts";
+import { formatDisplayAmount, formatReceiptAmount } from "../lib/token-display.ts";
+
+test("swap receipts round to nearest and mark only approximate amounts", () => {
+  assert.equal(formatDisplayAmount("1.234567"), "1.2345");
+  assert.equal(formatReceiptAmount("1.234567"), "≈1.2346");
+  assert.equal(formatReceiptAmount("1.23451"), "≈1.2345");
+  assert.equal(formatReceiptAmount("1.230000"), "1.23");
+  assert.equal(formatReceiptAmount("0.00012345"), "≈0.000123");
+  assert.equal(formatReceiptAmount("1234.567890123456789012"), "≈1,234.5679");
+  assert.equal(formatReceiptAmount("0.000000000000012345"), "≈1.23e-14");
+  assert.equal(formatReceiptAmount("0"), "0");
+  assert.equal(formatReceiptAmount(undefined), "");
+});
 
 const native = "0x" + "0".repeat(40);
 const account = "0x" + "a".repeat(40);

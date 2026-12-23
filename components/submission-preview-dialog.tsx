@@ -19,19 +19,19 @@ import { acquireSubmissionLock, isSubmissionBusy, subscribeSubmissionLock } from
 import { useSubmissionPreview, type SubmissionPreview } from "@/lib/submission-preview";
 import { getExplorerUrl, toAmountUI } from "@/lib/utils";
 import { getOrderHref } from "@/lib/spot/order-link";
-import { formatDisplayAmount } from "@/lib/token-display";
+import { formatDisplayAmount, formatReceiptAmount } from "@/lib/token-display";
 import { DEFAULT_SPOT_API_URL } from "@/lib/spot/api";
 import styles from "./submission-preview-dialog.module.css";
 
 type PreviewAsset = NonNullable<SubmissionPreview["input"]>;
 
-function AssetAmount({ asset, label }: { asset: PreviewAsset; label: string }) {
+function AssetAmount({ asset, label, receipt }: { asset: PreviewAsset; label: string; receipt: boolean }) {
   return <div data-submission-preview-asset className="flex min-w-0 items-center gap-3">
     <CurrencyLogo symbol={asset.token.symbol} name={asset.token.name} logoUrl={asset.token.logoUrl} className="size-10 shrink-0" />
     <div className="min-w-0">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p translate="no" title={asset.amount ? `${asset.amount} ${asset.token.symbol ?? "Token"}` : undefined} className="mt-1 text-xl font-medium leading-snug tabular-nums [overflow-wrap:anywhere]">
-        {asset.amount && <>{formatDisplayAmount(asset.amount)} </>}{asset.token.symbol ?? "Token"}
+        {asset.amount && <>{receipt ? formatReceiptAmount(asset.amount) : formatDisplayAmount(asset.amount)} </>}{asset.token.symbol ?? "Token"}
       </p>
     </div>
   </div>;
@@ -120,6 +120,7 @@ function PreviewContent({ preview }: { preview: SubmissionPreview }) {
     && Number.isInteger(outputDecimals) && outputDecimals >= 0 && outputDecimals <= 255 && /^\d+$/.test(order.dstAmountFilled)
     ? { ...preview.output, amount: toAmountUI(order.dstAmountFilled, outputDecimals) }
     : undefined;
+  const completedSwap = preview.kind === "swap" && !!actualOutput;
   const title = preview.kind === "order" ? "Order details" : preview.kind === "wrap" ? "Wrap details" : preview.kind === "unwrap" ? "Unwrap details" : "Swap details";
 
   const changeNetwork = async () => {
@@ -152,9 +153,9 @@ function PreviewContent({ preview }: { preview: SubmissionPreview }) {
     </div>
     <p id={descriptionId} className="sr-only">Captured details and current progress for this {preview.kind === "order" ? "order" : "swap"}.</p>
     {(preview.input || preview.output) && <section aria-label="Trade amounts" className="grid min-w-0 gap-3 rounded-2xl bg-secondary/60 p-4">
-      {preview.input && <AssetAmount asset={preview.input} label="From" />}
+      {preview.input && <AssetAmount receipt={completedSwap} asset={preview.input} label="From" />}
       {preview.input && preview.output && <ArrowDownIcon aria-hidden="true" className="ml-3 size-4 text-muted-foreground" />}
-      {preview.output && <AssetAmount asset={actualOutput ?? preview.output} label={actualOutput ? "Received" : t("to")} />}
+      {preview.output && <AssetAmount receipt={completedSwap} asset={actualOutput ?? preview.output} label={actualOutput ? "Received" : t("to")} />}
     </section>}
     <div role="status" aria-live="polite" aria-atomic="true" className="flex items-start gap-3 rounded-xl border border-border/70 px-4 py-3" data-submission-preview-status={status.state}>
       <span aria-hidden="true" className={status.state === "error" ? "mt-0.5 text-destructive" : "mt-0.5 text-primary"}>

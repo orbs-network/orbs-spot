@@ -72,7 +72,7 @@ export function SubmissionOutcome({ outcome, title, message }: {
 
 // Keep the terminal layout identical; each integration supplies its own summary and link.
 export function SubmissionSuccess({ summary, message, onClose, children }: {
-  summary?: { input: string; output: string };
+  summary?: { input: ReactNode; output: ReactNode };
   message: string;
   onClose: () => void;
   children?: ReactNode;
