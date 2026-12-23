@@ -12,16 +12,18 @@ export type OrderQueryScope = { partner: Partner; chainId: number; account: stri
 export const spotKeys = {
   cancellation: (partner: Partner, chainId?: number, account?: string, historyKey?: string, apiUrl = DEFAULT_SPOT_API_URL) =>
     ["spot-cancellation", partner, chainId, account?.toLowerCase(), historyKey, apiUrl, getSpotPlatform(partner)] as const,
-  client: (partner: Partner, chainId: number, apiUrl = DEFAULT_SPOT_API_URL, disableAnalytics = false) => ["spot-client", partner, chainId, apiUrl, disableAnalytics, getSpotPlatform(partner)] as const,
-  orders: (partner: Partner, chainId: number | "all", account?: string, apiUrl = DEFAULT_SPOT_API_URL) =>
-    ["spot-orders", partner, chainId, account?.toLowerCase(), apiUrl, getSpotPlatform(partner)] as const,
+  client: (partner: Partner, chainId: number, apiUrl = DEFAULT_SPOT_API_URL, disableAnalytics = false, platform = getSpotPlatform(partner)) =>
+    ["spot-client", partner, chainId, apiUrl, disableAnalytics, platform] as const,
+  orders: (partner: Partner, chainId: number | "all", account?: string, apiUrl = DEFAULT_SPOT_API_URL, platform = getSpotPlatform(partner)) =>
+    ["spot-orders", partner, chainId, account?.toLowerCase(), apiUrl, platform] as const,
 };
 
 /** Execution clients are shared only when their service and analytics policy match. */
 export function spotClientQueryOptions(partner: Partner, chainId: number, disableAnalytics = false, apiUrl = DEFAULT_SPOT_API_URL) {
+  const platform = getSpotPlatform(partner);
   return queryOptions({
-    queryKey: spotKeys.client(partner, chainId, apiUrl, disableAnalytics),
-    queryFn: () => createClient(partner, chainId, { disableAnalytics, apiUrl, platform: getSpotPlatform(partner) }),
+    queryKey: spotKeys.client(partner, chainId, apiUrl, disableAnalytics, platform),
+    queryFn: () => createClient(partner, chainId, { disableAnalytics, apiUrl, platform }),
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
@@ -32,14 +34,15 @@ export function spotClientQueryOptions(partner: Partner, chainId: number, disabl
 
 /** One wallet-wide read shared by history, details, notifications and cancellation. */
 export function spotOrdersQueryOptions(partner: Partner, account: string | undefined, queryClient: QueryClient, apiUrl = DEFAULT_SPOT_API_URL) {
+  const platformId = getSpotPlatform(partner);
   return queryOptions({
-    queryKey: spotKeys.orders(partner, "all", account, apiUrl),
+    queryKey: spotKeys.orders(partner, "all", account, apiUrl, platformId),
     queryFn: async ({ signal }) => {
       if (!account) throw new Error("Connect a wallet to view activity");
       const orders = (await getOrders({
         swapper: account,
         exchange: partner,
-        platformId: getSpotPlatform(partner),
+        platformId,
         getv1orders: false,
         apiUrl,
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),

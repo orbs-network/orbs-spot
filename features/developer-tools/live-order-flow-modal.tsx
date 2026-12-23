@@ -462,7 +462,6 @@ function LiveOrderFlowModalContent({
       loadingToast.show(
         isDemo ? "Simulating this step…" : STEP_LOADING_MESSAGES[step],
         {
-          position: "bottom-right",
         },
       );
 
@@ -513,7 +512,6 @@ function LiveOrderFlowModalContent({
               id: actionToastId,
               description:
                 "Simulated locally. No wallet request, transaction, or order submission.",
-              position: "bottom-right",
             },
           );
           return;
@@ -549,7 +547,6 @@ function LiveOrderFlowModalContent({
           toast.success("Order flow started", {
             id: actionToastId,
             description: "Next, check the current token allowance.",
-            position: "bottom-right",
           });
           return;
         }
@@ -585,7 +582,6 @@ function LiveOrderFlowModalContent({
             toast.success("Allowance checked", {
               id: actionToastId,
               description: "Native input must be wrapped before signing.",
-              position: "bottom-right",
             });
             return;
           }
@@ -597,7 +593,6 @@ function LiveOrderFlowModalContent({
           toast.success("Allowance checked", {
             id: actionToastId,
             description: allowanceOutcome,
-            position: "bottom-right",
           });
           return;
         }
@@ -620,7 +615,6 @@ function LiveOrderFlowModalContent({
             description: approvalRequired
               ? "Token approval is still required."
               : "The order is ready to sign.",
-            position: "bottom-right",
           });
           return;
         }
@@ -644,7 +638,6 @@ function LiveOrderFlowModalContent({
           toast.success("Token approved", {
             id: actionToastId,
             description: "The approval transaction was confirmed on-chain.",
-            position: "bottom-right",
           });
           return;
         }
@@ -681,7 +674,6 @@ function LiveOrderFlowModalContent({
               id: actionToastId,
               description:
                 "The amount changed, so allowance must be checked again before signing.",
-              position: "bottom-right",
             });
             return;
           }
@@ -707,7 +699,6 @@ function LiveOrderFlowModalContent({
           toast.success("Order signed", {
             id: actionToastId,
             description: "Review the signed payload before submitting it.",
-            position: "bottom-right",
           });
           return;
         }
@@ -744,7 +735,6 @@ function LiveOrderFlowModalContent({
           toast.success("Order submitted", {
             id: actionToastId,
             description: `Order ${order.id} was created successfully.`,
-            position: "bottom-right",
           });
           void Promise.allSettled([
             spot.orderHistoryPanel.refetchOrders(),
@@ -760,14 +750,12 @@ function LiveOrderFlowModalContent({
       if (isUserRejectedError(executionError)) {
         dismissTransactionRejectedToast({
           id: actionToastId,
-          position: "bottom-right",
         });
       } else {
         const errorMessage = getErrorMessage(executionError);
         toast.error("Order step failed", {
           id: actionToastId,
           description: errorMessage,
-          position: "bottom-right",
         });
       }
     },

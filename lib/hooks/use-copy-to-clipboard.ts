@@ -20,9 +20,9 @@ export function useCopyToClipboard({
     networkMode: "always",
     retry: false,
     onSuccess: () => {
-      toast.success(successMessage, { id: toastId });
+      toast.success(successMessage, { id: toastId, position: "bottom-right" });
       onSuccess?.();
     },
-    onError: () => { toast.error(errorMessage, { id: toastId }); },
+    onError: () => { toast.error(errorMessage, { id: toastId, position: "bottom-right" }); },
   });
 }

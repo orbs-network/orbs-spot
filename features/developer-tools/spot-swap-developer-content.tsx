@@ -182,7 +182,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
   const selectedQuote = executionQuote ?? reviewedQuote ?? liveQuote;
   const hasBalance = Boolean(account && selectedQuote && BN(inputBalance ?? "0").gte(selectedQuote.inAmount));
   const inputIsNative = isNativeAddress(inputCurrency?.address);
-  const contextKey = [account?.toLowerCase(), chainId, client?.partner, apiUrl, inputCurrency?.address.toLowerCase(), outputCurrency?.address.toLowerCase(), amountSide, parsedQuoteAmount, slippage].join(":");
+  const contextKey = [account?.toLowerCase(), chainId, client?.partner, client?.platform, apiUrl, inputCurrency?.address.toLowerCase(), outputCurrency?.address.toLowerCase(), amountSide, parsedQuoteAmount, slippage].join(":");
   const stopSession = useCallback(() => {
     const session = sessionRef.current;
     if (!session) return;
@@ -235,7 +235,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
       if (executionInFlight.current || step === "success") return;
       executionInFlight.current = true;
       const loadingToast = createLoadingToast(actionToastId);
-      loadingToast.show(isDemo ? "Simulating this step…" : STEP_LOADING_MESSAGES[step], { position: "bottom-right" });
+      loadingToast.show(isDemo ? "Simulating this step…" : STEP_LOADING_MESSAGES[step]);
       try {
         const selected = executionQuote ?? reviewedQuote ?? liveQuote;
         if (!selected || !BN(selected.inAmount).gt(0) || !BN(selected.outAmount).gt(0) || !client) {
@@ -439,7 +439,7 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
           void invalidateOrderQueries(queryClient, { partner: client.partner, chainId, account, apiUrl: client.apiUrl });
           advanceToStep("success");
           stopSession();
-          toast.success("Swap completed", { id: actionToastId, duration: 3_000, description: "The Spot order filled successfully.", position: "bottom-right" });
+          toast.success("Swap completed", { id: actionToastId, duration: 3_000, description: "The Spot order filled successfully." });
           void refreshBalancesAfterFill(queryClient, chainId, account,
             [completed.srcTokenAddress, completed.dstTokenAddress],
             [inputCurrency?.address, outputCurrency?.address, zeroAddress,
@@ -476,8 +476,8 @@ export function SpotSwapDeveloperContent({ trigger, mode }: { mode: DeveloperExe
       }
     },
     onError: (error) => {
-      if (!submittedRef.current && isUserRejectedError(error)) dismissTransactionRejectedToast({ id: actionToastId, position: "bottom-right" });
-      else toast.error("Spot swap step failed", { id: actionToastId, duration: 5_000, description: getErrorMessage(error), position: "bottom-right" });
+      if (!submittedRef.current && isUserRejectedError(error)) dismissTransactionRejectedToast({ id: actionToastId });
+      else toast.error("Spot swap step failed", { id: actionToastId, duration: 5_000, description: getErrorMessage(error) });
     },
   });
   const handleTriggerTooltipOpenChange = useCallback((nextOpen: boolean) => {

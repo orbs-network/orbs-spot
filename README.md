@@ -47,8 +47,9 @@ Never put secrets in `NEXT_PUBLIC_` variables, which are
 included in browser bundles.
 
 Set `NEXT_PLATFORM` to your platform ID to tag quotes and submissions and filter order history.
-A nonblank platform ID automatically selects `launch` and overrides both `NEXT_PARTNER` and the
-debug partner selector. Without a platform ID, `NEXT_PARTNER` defaults to `launch`.
+A nonblank platform ID selects `launch` by default. Without a platform ID, `NEXT_PARTNER` defaults to `launch`.
+With developer tools enabled, open `?debug=true` to switch partners or select Launch and apply
+a platform ID (`?debug=true&partner=launch&platformId=example`). Choose **Reset** to restore the configured ID. Switching away from Launch removes the override.
 Both values are public and included in the rendered page. Reload the page after editing them in local development.
 Confirm that the partner is enabled for the chains you intend to support
 before live trading. The developer playground remains available at `/dev` in

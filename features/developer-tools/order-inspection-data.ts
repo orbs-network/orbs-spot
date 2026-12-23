@@ -4,7 +4,6 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useConnection } from "wagmi";
 import type { Order } from "@orbs-network/spot-ui";
-import { getSpotPlatform } from "@/lib/partners/spot";
 import { useSpotPartner } from "@/lib/hooks/use-spot-partner";
 import { spotClientQueryOptions } from "@/lib/spot/queries";
 import { useSpotApiUrl } from "@/lib/hooks/use-spot-api-url";
@@ -12,16 +11,15 @@ import type { JsonContainer } from "./json-inspector";
 
 export function useFetchOrdersInspectionData(orders: Order[]) {
   const { address } = useConnection();
-  const { partner: exchange } = useSpotPartner();
+  const { partner: exchange, platform: platformId } = useSpotPartner();
   const apiUrl = useSpotApiUrl();
   const request = useMemo(() => {
     const query: Record<string, string> = { swapper: address ?? "<connected-wallet-address>", exchange };
-    const platformId = getSpotPlatform(exchange);
     if (platformId) query.platformId = platformId;
     const endpoint = `${apiUrl}/orders`;
     return { data: { method: "GET", endpoint, apiUrl, partner: exchange, query } satisfies JsonContainer,
       url: `${endpoint}?${new URLSearchParams(query)}` };
-  }, [address, exchange, apiUrl]);
+  }, [address, exchange, apiUrl, platformId]);
   const responseData = useMemo(() => JSON.parse(JSON.stringify({ orders: orders.filter(order => order.version === 2).map(order => order.rawOrder) })) as JsonContainer, [orders]);
   return { request, responseData, hasOrders: orders.some(order => order.version === 2) };
 }

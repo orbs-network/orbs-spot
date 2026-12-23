@@ -1133,10 +1133,10 @@ function JsonInspectorModalContent({
     },
     onSuccess: () => {
       setMode("view");
-      toast.success("Changes saved");
+      toast.success("Changes saved", { position: "bottom-right" });
     },
     onError: (error) => {
-      toast.error(error.message || "Failed to save JSON.");
+      toast.error(error.message || "Failed to save JSON.", { position: "bottom-right" });
     },
   });
   const { mutate: handleResetToDefaults, isPending: isResetting } = useMutation(
@@ -1146,10 +1146,10 @@ function JsonInspectorModalContent({
       mutationFn: () => Promise.resolve(onSave?.(resetData ?? data)),
       onSuccess: () => {
         resetDraftToDefaults();
-        toast.success("Changes reset");
+        toast.success("Changes reset", { position: "bottom-right" });
       },
       onError: (error) => {
-        toast.error(error.message || "Failed to reset changes.");
+        toast.error(error.message || "Failed to reset changes.", { position: "bottom-right" });
       },
     },
   );
@@ -1168,7 +1168,7 @@ function JsonInspectorModalContent({
     }) => navigator.clipboard.writeText(value),
     onSuccess: (_, { label, target }) => {
       setCopiedTarget(target);
-      toast.success(`${label} copied`);
+      toast.success(`${label} copied`, { position: "bottom-right" });
       if (copyResetTimer.current) clearTimeout(copyResetTimer.current);
       copyResetTimer.current = setTimeout(
         () => setCopiedTarget(undefined),
@@ -1176,7 +1176,7 @@ function JsonInspectorModalContent({
       );
     },
     onError: (_, { label }) => {
-      toast.error(`Failed to copy ${label.toLowerCase()}`);
+      toast.error(`Failed to copy ${label.toLowerCase()}`, { position: "bottom-right" });
     },
   });
   const handleCopy = () =>
@@ -1225,7 +1225,7 @@ function JsonInspectorModalContent({
     onError: () => {
       const message = "Full screen is unavailable in this browser.";
       setFullscreenError(message);
-      toast.error(message);
+      toast.error(message, { position: "bottom-right" });
     },
   });
 

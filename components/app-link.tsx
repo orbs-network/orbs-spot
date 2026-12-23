@@ -16,6 +16,10 @@ export function AppLink({ href, ...props }: Omit<ComponentProps<typeof Link>, "h
     nextHref = isDeveloperPlayground ? getPlaygroundHref(href) : href;
     const url = new URL(nextHref, "https://app.local");
     if (searchParams.get("debug") === "true") {
+      const platformId = searchParams.get("platformId");
+      if (platformId && !url.searchParams.has("platformId") && !url.searchParams.has("partner")) {
+        url.searchParams.set("platformId", platformId);
+      }
       if (!url.searchParams.has("debug")) url.searchParams.set("debug", "true");
     }
     if (isSpotDebugMode(searchParams)) {

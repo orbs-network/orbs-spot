@@ -29,5 +29,11 @@ export function getActiveSpotPartner() {
 
 // Spot switches any client with a platform ID to the launch partner.
 export function getSpotPlatform(partner: string): string | undefined {
-  return partner === Partners.Launch ? getConfiguredSpotPlatform() : undefined;
+  if (partner !== Partners.Launch) return undefined;
+  if (typeof window !== "undefined" && process.env.NEXT_PUBLIC_DEVELOPER_TOOLS !== "false") {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("platformId")?.trim();
+    if (params.get("debug") === "true" && isSpotPartnerIdentifier(id)) return id;
+  }
+  return getConfiguredSpotPlatform();
 }

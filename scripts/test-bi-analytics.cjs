@@ -177,3 +177,60 @@ test("the page's Thena configuration excludes launch-only networks and uses Then
   assert.equal(useSpotSwapClient().enabled, true);
   assert.deepEqual(await useSpotSwapClient().queryFn(), { partner: "launch", chainId: 4663, platform: "denisDex1" });
 });
+
+test("Launch overrides require explicit debug mode and stay scoped to the original query", async t => {
+  const previousWindow = global.window;
+  const env = process.env;
+  process.env = { ...env, NEXT_PLATFORM: "configured", NEXT_PUBLIC_DEVELOPER_TOOLS: "true" };
+  global.window = { location: { search: "?debug=true&platformId=demo1" } };
+  t.after(() => {
+    process.env = env;
+    if (previousWindow === undefined) delete global.window;
+    else global.window = previousWindow;
+  });
+  const config = load("lib/partners/spot.ts", {});
+  const { spotClientQueryOptions, spotOrdersQueryOptions } = load("lib/spot/queries.ts", {
+    "@orbs-network/spot-ui": { createClient: (_, __, options) => options },
+    "../partners/spot": config, "./api": {}, "./order-tokens": {}, "./order-status": {},
+  });
+  const client = spotClientQueryOptions("launch", 56);
+  const orders = spotOrdersQueryOptions("launch", "wallet");
+  assert.equal(config.getSpotPlatform("quick"), undefined);
+  global.window.location.search = "?debug=true&platformId=demo2";
+  assert.equal((await client.queryFn()).platform, "demo1");
+  assert.notDeepEqual(client.queryKey, spotClientQueryOptions("launch", 56).queryKey);
+  assert.notDeepEqual(orders.queryKey, spotOrdersQueryOptions("launch", "wallet").queryKey);
+  for (const search of ["?api=dev&platformId=x", "?debug=true&platformId=bad%20id", "?platformId=x"]) {
+    global.window.location.search = search;
+    assert.equal(config.getSpotPlatform("launch"), "configured");
+  }
+  process.env.NEXT_PUBLIC_DEVELOPER_TOOLS = "false";
+  global.window.location.search = "?debug=true&platformId=demo1";
+  assert.equal(config.getSpotPlatform("launch"), "configured");
+});
+
+test("an external deployment can use Launch and a platform ID in debug mode", t => {
+  const previousWindow = global.window;
+  const env = process.env;
+  process.env = { ...env, NEXT_PARTNER: "external", NEXT_PLATFORM: "", NEXT_PUBLIC_DEVELOPER_TOOLS: "true" };
+  global.window = { location: { search: "?debug=true&partner=launch&platformId=demo1" } };
+  t.after(() => {
+    process.env = env;
+    if (previousWindow === undefined) delete global.window;
+    else global.window = previousWindow;
+  });
+  const config = load("lib/partners/spot.ts", {});
+  const { useSpotPartner } = load("lib/hooks/use-spot-partner.ts", {
+    "@/lib/partners/spot": config,
+    "@/lib/spot/api": load("lib/spot/api.ts", {}),
+    "@/lib/spot/partners": load("lib/spot/partners.ts", { "@/lib/partners/spot": config }),
+    "@/lib/url-state": {},
+    "next/navigation": { usePathname: () => "/", useSearchParams: () => new URLSearchParams(window.location.search) },
+    react: { useCallback: fn => fn },
+  });
+  assert.equal(useSpotPartner().partner, "launch");
+  assert.equal(useSpotPartner().platform, "demo1");
+  window.location.search = "?partner=launch&platformId=demo1";
+  assert.equal(useSpotPartner().partner, "external");
+  assert.equal(useSpotPartner().platform, undefined);
+});
