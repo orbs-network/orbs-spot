@@ -11,15 +11,15 @@ import type { JsonContainer } from "./json-inspector";
 
 export function useFetchOrdersInspectionData(orders: Order[]) {
   const { address } = useConnection();
-  const { partner: exchange, platform: platformId } = useSpotPartner();
+  const { partner: exchange, platform } = useSpotPartner();
   const apiUrl = useSpotApiUrl();
   const request = useMemo(() => {
     const query: Record<string, string> = { swapper: address ?? "<connected-wallet-address>", exchange };
-    if (platformId) query.platformId = platformId;
+    if (platform) query.platform = platform;
     const endpoint = `${apiUrl}/orders`;
     return { data: { method: "GET", endpoint, apiUrl, partner: exchange, query } satisfies JsonContainer,
       url: `${endpoint}?${new URLSearchParams(query)}` };
-  }, [address, exchange, apiUrl, platformId]);
+  }, [address, exchange, apiUrl, platform]);
   const responseData = useMemo(() => JSON.parse(JSON.stringify({ orders: orders.filter(order => order.version === 2).map(order => order.rawOrder) })) as JsonContainer, [orders]);
   return { request, responseData, hasOrders: orders.some(order => order.version === 2) };
 }

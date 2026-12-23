@@ -34,15 +34,15 @@ export function spotClientQueryOptions(partner: Partner, chainId: number, disabl
 
 /** One wallet-wide read shared by history, details, notifications and cancellation. */
 export function spotOrdersQueryOptions(partner: Partner, account: string | undefined, queryClient: QueryClient, apiUrl = DEFAULT_SPOT_API_URL) {
-  const platformId = getSpotPlatform(partner);
+  const platform = getSpotPlatform(partner);
   return queryOptions({
-    queryKey: spotKeys.orders(partner, "all", account, apiUrl, platformId),
+    queryKey: spotKeys.orders(partner, "all", account, apiUrl, platform),
     queryFn: async ({ signal }) => {
       if (!account) throw new Error("Connect a wallet to view activity");
       const orders = (await getOrders({
         swapper: account,
         exchange: partner,
-        platformId,
+        platform,
         getv1orders: false,
         apiUrl,
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
