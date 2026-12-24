@@ -413,3 +413,21 @@ test("platform quotes use feeBps and cache separately by platform", async t => {
     { address: outputToken }, "100", 0.75).queryKey;
   assert.notDeepEqual(key(current), key(zeroFee));
 });
+
+test("swap expiry removes earlier approval links on settlement and history refresh", async () => {
+  const { useSubmissionPreview } = await import("../lib/submission-preview.ts");
+  const { OrderStatus } = await import("@orbs-network/spot-ui");
+  const store = useSubmissionPreview.getState();
+  const order = { maker: account, chainId: 137, historyKey: "swap", status: OrderStatus.Open };
+  const expired = { ...order, status: OrderStatus.Expired };
+  const transactions = [{ label: "Approval transaction", hash: "0x" + "1".repeat(64) }];
+  for (const id of ["settlement", "history", "without-order", "completed"]) {
+    const preview = { id, kind: "swap", chainId: 137, title: "Swap", status: "pending", transactions };
+    store.upsert({ ...preview, order: id === "without-order" ? undefined : order });
+    if (id === "history") store.updateOrder(id, expired);
+    if (id === "settlement") store.upsert({ ...preview, order: expired, transactions: [] });
+    if (id === "without-order") store.upsert({ ...preview, status: "expired", transactions: [] });
+    if (id === "completed") store.updateOrder(id, { ...order, status: OrderStatus.Completed });
+    assert.deepEqual(useSubmissionPreview.getState().entries[id].transactions, id === "completed" ? transactions : []);
+  }
+});

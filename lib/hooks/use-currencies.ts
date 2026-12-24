@@ -92,17 +92,24 @@ const useAllCurrencies = () => {
   };
 };
 
+// Polygon exposes the same native POL balance through this system contract.
+const polygonNativeAlias = "0x0000000000000000000000000000000000001010";
+
 export const useCurrencies = (query?: string) => {
   const search = query?.trim() ?? "";
+  const polygon = useDataChainId() === 137;
+  const searchingNativeAlias = polygon && search.toLowerCase() === polygonNativeAlias;
   const { balances, currencies, isError, isLoading, refetch } =
     useAllCurrencies();
   const internalCurrencies = useMemo(() => {
-    const prioritized = prioritizeSelectorTokens(currencies, balances);
+    if (searchingNativeAlias) return currencies.filter(currency => isNativeAddress(currency.address));
+    const selectable = polygon ? currencies.filter(currency => currency.address.toLowerCase() !== polygonNativeAlias) : currencies;
+    const prioritized = prioritizeSelectorTokens(selectable, balances);
     return search ? filterCurrencies(prioritized, [search]) : prioritized;
-  }, [balances, currencies, search]);
+  }, [balances, currencies, polygon, search, searchingNativeAlias]);
 
   const allowExternal =
-    search && !isLoading && !internalCurrencies?.length && isAddress(search);
+    search && !searchingNativeAlias && !isLoading && !internalCurrencies?.length && isAddress(search);
 
   const { currency: externalCurrency, isLoading: isLoadingExternal } = useExternalCurrency(
     allowExternal ? search as `0x${string}` : undefined

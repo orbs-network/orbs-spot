@@ -28,16 +28,7 @@ test("the catalog remains complete while selector results are capped at 40", asy
   });
   const catalog = await getCurrencies(56);
   assert.equal(catalog.length, 60);
-  const { useCurrencies } = load("lib/hooks/use-currencies.ts", {
-    react: { useMemo: fn => fn() },
-    wagmi: { useConnection: () => ({ chainId: 56 }), useReadContracts: () => ({ data: undefined, isPending: false }) },
-    "../utils": { getTokenKey: value => value.toLowerCase(), isNativeAddress: () => false, sortTokens: list => list,
-      filterCurrencies: (list, query) => list.filter(item => item.name.toLowerCase().includes(query[0].toLowerCase())) },
-    "../token-list": { MAX_DEFAULT_TOKENS: 40, prioritizeSelectorTokens: list => list },
-    "./use-currencies-query": { useCurrenciesQuery: () => ({ data: catalog, isError: false, isLoading: false }) },
-    "./use-balances": { useBalances: () => ({ data: {} }) },
-    "./use-data-chain-id": { useDataChainId: () => 56 },
-  });
+  const { useCurrencies } = selector(catalog, 56);
   assert.equal(useCurrencies().currencies.length, 40);
   assert.deepEqual(useCurrencies("Token 55").currencies.map(item => item.name), ["Token 55"]);
 });
@@ -53,4 +44,29 @@ test("CoinGecko logos prefer large for selected tokens and standard for list row
   assert.equal(getTokenLogoScale("https://assets.coingecko.com/coins/images/39713/standard/WETH.PNG"), 1.5);
   const other = logoUrl.replace("assets.coingecko.com", "example.org");
   assert.deepEqual(getTokenLogoSources({ logoUrl: other }), [other]);
+});
+
+function selector(catalog, chainId) {
+  return load("lib/hooks/use-currencies.ts", {
+    react: { useMemo: fn => fn() },
+    wagmi: { useConnection: () => ({ chainId }), useReadContracts: () => ({ data: undefined, isPending: false }) },
+    "../utils": { getTokenKey: value => value.toLowerCase(), isNativeAddress: address => address === "0x" + "0".repeat(40), sortTokens: list => list,
+      filterCurrencies: (list, query) => list.filter(item => item.address === query[0] || item.name.toLowerCase().includes(query[0].toLowerCase())) },
+    "../token-list": { MAX_DEFAULT_TOKENS: 40, prioritizeSelectorTokens: list => list },
+    "./use-currencies-query": { useCurrenciesQuery: () => ({ data: catalog, isError: false, isLoading: false }) },
+    "./use-balances": { useBalances: () => ({ data: {} }) },
+    "./use-data-chain-id": { useDataChainId: () => chainId },
+  });
+}
+
+test("Polygon lists native POL once and resolves the system address to native POL", () => {
+  const native = { address: "0x" + "0".repeat(40), name: "POL" };
+  const alias = { address: "0x" + "0".repeat(36) + "1010", name: "POL", imported: true };
+  const wrapped = { address: "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270", name: "Wrapped Polygon" };
+  const catalog = [native, alias, wrapped];
+  const { useCurrencies } = selector(catalog, 137);
+  assert.deepEqual(useCurrencies().currencies, [native, wrapped]);
+  assert.deepEqual(useCurrencies("POL").currencies, [native, wrapped]);
+  assert.deepEqual(useCurrencies(alias.address).currencies, [native]);
+  assert.deepEqual(selector(catalog, 56).useCurrencies().currencies, catalog);
 });

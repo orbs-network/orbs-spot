@@ -66,6 +66,7 @@ function validToken(value: unknown): value is Token {
 }
 
 export function getFillTransactionHash(order: Order): `0x${string}` | undefined {
+  if (order.status === OrderStatus.Expired) return undefined;
   for (let index = order.fills.length - 1; index >= 0; index -= 1) {
     const hash = order.fills[index].txHash;
     if (validHash(hash)) return hash;
@@ -134,7 +135,7 @@ export const useSwapActivity = create<ActivityState>()(persist((set) => ({
       if (status === "reverted") return item;
       const snapshot = order?.id === item.orderId && order.chainId === chainId ? order : item.order;
       if (status === "confirmed" && snapshot.status !== OrderStatus.Completed) return item;
-      return { ...item, order: snapshot, status, txHash: getFillTransactionHash(snapshot) };
+      return { ...item, order: snapshot, status, txHash: status === "expired" ? undefined : getFillTransactionHash(snapshot) };
     }) };
   }),
 }), {

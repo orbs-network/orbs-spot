@@ -23,6 +23,7 @@ import { WalletStepPreview } from "@/components/ui/wallet-step-preview";
 import { DetailRow } from "@/components/ui/detail-row";
 import { OrbsTradeReviewSummary } from "@/components/orbs-trade-review-summary";
 import { SpotSwapDeveloperTrigger } from "@developer-tools";
+import { OrderStatus } from "@orbs-network/spot-ui";
 import { SwapReviewSnapshotContext, useReviewQuote, useSwapReviewState, type SwapReviewSnapshot } from "./use-review-quote";
 import { Button } from "@/components/ui/button";
 import { tokenDisplayDecimals, formatDisplayAmount, formatReceiptAmount } from "@/lib/token-display";
@@ -166,7 +167,7 @@ function SwapStepPreview() {
 
 function SwapSubmissionStatus({ onClose, onSwap, walletBusy }: { onClose: () => void; onSwap: () => void; walletBusy: boolean }) {
   const { status, steps = [], currentStep, currentStepIndex = 0, isAwaitingWallet,
-    wrapTxHash, confirmedWrappedInputAddress, approvalTxHash, txHash, orderId, error, review, resetStore } = useSwapReviewState();
+    wrapTxHash, confirmedWrappedInputAddress, approvalTxHash, txHash, orderId, order, error, review, resetStore } = useSwapReviewState();
   const { address, chainId } = useConnection();
   const current = useReviewQuote();
   const { handleCurrencyChange } = useActionHandlers();
@@ -190,8 +191,10 @@ function SwapSubmissionStatus({ onClose, onSwap, walletBusy }: { onClose: () => 
     id,
     title: titles[id],
     action: id === SwapStep.WRAP ? "wrap" : id === SwapStep.APPROVE ? "approve" : "sign",
-    transactionHash: hashes[id],
-    transactionUrl: getExplorerUrl(review?.chainId, hashes[id]),
+    ...(order?.status === OrderStatus.Expired ? {} : {
+      transactionHash: hashes[id],
+      transactionUrl: getExplorerUrl(review?.chainId, hashes[id]),
+    }),
   }));
   const instruction = !currentStep ? "Preparing wallet request…" : isAwaitingWallet
     ? currentStep === SwapStep.WRAP ? "Confirm wrapping in your wallet."

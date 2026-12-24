@@ -16,7 +16,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { getActiveSpotPartner } from "@/lib/partners/spot";
 import { spotOrdersQueryOptions } from "@/lib/spot/queries";
 import { acquireSubmissionLock, isSubmissionBusy, subscribeSubmissionLock } from "@/lib/spot/submission-lock";
-import { useSubmissionPreview, type SubmissionPreview } from "@/lib/submission-preview";
+import { isExpiredSwap, useSubmissionPreview, type SubmissionPreview } from "@/lib/submission-preview";
 import { getExplorerUrl, toAmountUI } from "@/lib/utils";
 import { getOrderHref } from "@/lib/spot/order-link";
 import { formatDisplayAmount, formatReceiptAmount } from "@/lib/token-display";
@@ -40,6 +40,7 @@ function AssetAmount({ asset, label, receipt }: { asset: PreviewAsset; label: st
 function getStatus(preview: SubmissionPreview, order?: Order, cancelling = false) {
   if (cancelling) return { state: "pending" as const, label: "Cancelling order…" };
   if (order?.status === OrderStatus.Cancelled) return { state: "closed" as const, label: "Order cancelled" };
+  if (isExpiredSwap(preview, order)) return { state: "closed" as const, label: "Swap expired" };
   if (order?.status === OrderStatus.Expired) return { state: "closed" as const, label: "Order expired" };
   if (order?.status === OrderStatus.Completed) return { state: "success" as const, label: preview.kind === "swap" ? "Swap complete" : "Order filled" };
   if (preview.status === "error") return { state: "error" as const, label: preview.title };
@@ -104,11 +105,11 @@ function PreviewContent({ preview }: { preview: SubmissionPreview }) {
   }, [preview.id, transactionHash]);
   const sameWallet = Boolean(order && address && address.toLowerCase() === order.maker.toLowerCase());
   const wrongNetwork = Boolean(order && chainId !== order.chainId);
-  const openOrder = order?.status === OrderStatus.Open && Boolean(preview.partner);
+  const openOrder = order?.status === OrderStatus.Open && Boolean(preview.partner) && !transactionHash;
   const busy = cancelling || switchChain.isPending;
   const status = getStatus(preview, order, cancelling);
   const StatusIcon = status.state === "success" ? CheckIcon : status.state === "error" ? AlertTriangleIcon : Clock3Icon;
-  const transactions = [
+  const transactions = isExpiredSwap(preview, order) ? [] : [
     ...(preview.transactions ?? []),
     ...(order?.txHash ? [{ label: "Order transaction", hash: order.txHash }] : []),
     ...(order?.fills.map((fill, index) => ({ label: order.fills.length > 1 ? `Fill ${index + 1}` : "Swap transaction", hash: fill.txHash })) ?? []),

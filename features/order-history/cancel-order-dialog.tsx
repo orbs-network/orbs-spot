@@ -25,7 +25,7 @@ export function OrderCancelButton({ order, onCancel }: { order: Order; onCancel:
 /** The row action only opens this confirmation; writes require the second click. */
 export function CancelOrderDialog({ order, onClose }: { order: Order; onClose: () => void }) {
   const { address, chainId } = useConnection();
-  const { cancelOrder, isLoading } = useCancelOrder(order);
+  const { cancelOrder, isLoading, transactionHash } = useCancelOrder(order);
   const switchChain = useSwitchChain();
   const keepButton = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
@@ -33,7 +33,7 @@ export function CancelOrderDialog({ order, onClose }: { order: Order; onClose: (
   const sameWallet = Boolean(address && order.maker.toLowerCase() === address.toLowerCase());
   const wrongNetwork = chainId !== order.chainId;
   const pending = isLoading || switchChain.isPending;
-  const canCancel = sameWallet && order.status === OrderStatus.Open && !pending;
+  const canCancel = sameWallet && order.status === OrderStatus.Open && !pending && !transactionHash;
 
   return <Dialog open dismissible={!pending} onOpenChange={open => { if (!open && !pending) onClose(); }}>
     <DialogContent data-cancel-order-dialog aria-describedby={descriptionId} presentation="center" showCloseButton={false} className="max-w-[440px] gap-5 p-6"

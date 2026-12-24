@@ -10,7 +10,7 @@ import { dismissTransactionRejectedToast } from "@/lib/tx-rejection";
 import { TradeToastDetails, type ToastTransaction } from "@/components/ui/trade-toast-details";
 import { showSwapSuccessToast } from "@/components/ui/swap-success-toast";
 import { getFillTransactionHash, resolveSwapSettlementOrder } from "./activity";
-import { useSubmissionPreview } from "@/lib/submission-preview";
+import { useSubmissionPreview, type SubmissionPreview } from "@/lib/submission-preview";
 import { formatDisplayAmount } from "@/lib/token-display";
 import { createLoadingToast } from "@/lib/loading-toast";
 import { getSwapReceipt } from "./receipt";
@@ -63,7 +63,7 @@ export function createSwapToasts({ id, inputSymbol, outputSymbol, inputAmount, o
   const transactions = new Map<string, string>();
   const loadingToast = createLoadingToast(id);
   let acceptedOrder: Order | undefined;
-  const publishPreview = (title: string, status: "pending" | "success" | "error", message?: string, order?: Order) => {
+  const publishPreview = (title: string, status: SubmissionPreview["status"], message?: string, order?: Order) => {
     acceptedOrder = order ?? acceptedOrder;
     useSubmissionPreview.getState().upsert({ id, kind: "swap", title, status, message, input,
       output, swapQuote: outputAmount !== undefined ? { outputAmount, outputAmountUsd } : undefined,
@@ -144,10 +144,11 @@ export function createSwapToasts({ id, inputSymbol, outputSymbol, inputAmount, o
       }
       rememberTransaction("Swap transaction", order && getFillTransactionHash(order));
       const expired = order?.status === OrderStatus.Expired || (!order && error instanceof OrderSettlementError && error.reason === "expired");
+      if (expired) transactions.clear();
       const message = expired ? `Your swap expired. Try a fresh quote. ${SLIPPAGE_RETRY_HINT}`
         : order?.status === OrderStatus.Cancelled ? "Swap order was cancelled." : getReadableSwapError(error);
       const title = order?.status === OrderStatus.Open ? "Swap status uncertain" : "Failed to swap";
-      publishPreview(title, "error", message, order);
+      publishPreview(title, expired ? "expired" : "error", message, order);
       publishToast(() => toast.error(title, {
         id, description: details(message), duration: 12_000, closeButton: true,
       }));

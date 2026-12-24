@@ -24,18 +24,20 @@ export function OrderActivityList({ orders, allOrders, search = "", onClearSearc
   const { address } = useConnection();
   const { isDebugMode, partner } = useSpotPartner();
   const columns = getActivityColumns(isDebugMode);
-  const [cancel, setCancel] = useState<Order>();
+  const [cancelKey, setCancelKey] = useState<string>();
+  const onCancel = useCallback((order: Order) => setCancelKey(order.historyKey), []);
   const { filtered, pendingKeys, recentKey, recentAccount, query, symbolsLoading, symbolErrors, hasOrders } = useOrderActivity({
     orders, allOrders, search, view, network, pair, address,
   });
+  const cancel = cancelKey && filtered.find(row => row.original.historyKey === cancelKey)?.original;
   const activePair = pair ?? "all";
   const total = filtered.length;
   const renderItem = useCallback((row: ActivityRow, index: number) => (
     <OrderActivityRow metadata={row} index={index} total={total} view={view} columns={columns} partner={partner}
       address={address} isPending={pendingKeys.has(row.original.historyKey)}
       isRecent={recentKey === row.original.historyKey && recentAccount === address?.toLowerCase()}
-      onSelect={onSelect} onCancel={setCancel} />
-  ), [total, view, columns, partner, address, pendingKeys, recentKey, recentAccount, onSelect]);
+      onSelect={onSelect} onCancel={onCancel} />
+  ), [total, view, columns, partner, address, pendingKeys, recentKey, recentAccount, onSelect, onCancel]);
   // Search updates the existing virtual list; remount only when its scope changes.
   const filterScope = `${scope}:${network}:${address}:${view}:${activePair}`;
   return <div className={styles.root} data-activity-list data-view={view} data-debug={isDebugMode} data-has-progress={orders.some(order => order.status === OrderStatus.Open)}>
@@ -53,6 +55,6 @@ export function OrderActivityList({ orders, allOrders, search = "", onClearSearc
       {onClearSearch && <button data-hover="text" type="button" onClick={onClearSearch}>Clear search</button>}
     </> : children ?? <p>No open orders for this pair.</p>}</div>}
 
-    {cancel && <CancelOrderDialog order={cancel} onClose={() => setCancel(undefined)} />}
+    {cancel && cancel.status === OrderStatus.Open && <CancelOrderDialog key={cancel.historyKey} order={cancel} onClose={() => setCancelKey(undefined)} />}
   </div>;
 }
