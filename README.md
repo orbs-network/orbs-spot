@@ -111,8 +111,8 @@ validates the duration against the order schedule. Swap ignores this parameter.
 ## Set up a fork with an agent
 
 Skills in the shared [agent-skills repository](https://github.com/orbs-network/agent-skills) guide an agent through branding, configuration, and
-verification: [spot-dex-launch](https://github.com/orbs-network/agent-skills/blob/master/skills/spot-dex-launch/SKILL.md)
-and [spot-theme](https://github.com/orbs-network/agent-skills/blob/master/skills/spot-theme/SKILL.md). In an agent chat opened
+verification: [spot-dex-launch](https://github.com/orbs-network/agent-skills/blob/f6c45ebb78df1950e0482f66af046113551cd8f9/skills/spot-dex-launch/SKILL.md)
+and [spot-theme](https://github.com/orbs-network/agent-skills/blob/f6c45ebb78df1950e0482f66af046113551cd8f9/skills/spot-theme/SKILL.md). In an agent chat opened
 on your fork, you can start with a prompt such as:
 
 > Use spot-dex-launch to brand this app as Acme Swap. Use my logo at
